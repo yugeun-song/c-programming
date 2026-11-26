@@ -820,7 +820,8 @@ foreach(command IN LISTS commands)
             count_text(sources_text ${c_entry_count} source sources)
             say("tidy: ${checks_text} over ${sources_text} with the ${profile} flags")
             execute_process(
-                COMMAND "${tidy_tool}" -p "${clang_dir}" --quiet ${checks} ${sources}
+                COMMAND "${tidy_tool}" -p "${clang_dir}" --quiet
+                    --extra-arg=-Wno-language-extension-token ${checks} ${sources}
                 WORKING_DIRECTORY "${ROOT_DIR}"
                 RESULT_VARIABLE result
             )

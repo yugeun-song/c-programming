@@ -470,8 +470,8 @@ static void record_hit(void)
 
 Make features outside the chosen language standard visible in the code.
 
-- Wrap GNU extension syntax in `__extension__`.
-- Spell extension keywords with underscores, as in `__asm__` and `__typeof__`. In ISO standard modes such as `-std=c11`, `asm` is not a keyword, and `typeof` is reserved as a keyword only from the C23 standard on. Therefore, the spellings without underscores do not compile in those modes.
+- Wrap GNU extension syntax (such as statement expressions) in `__extension__`.
+- Under the default GNU11 dialect (`-std=gnu11`), write `asm` for inline assembly (matching Linux kernel convention). Use underscore spellings such as `__asm__` and `__typeof__` only in projects that choose a pure ISO standard mode (such as `-std=c11`) or in public headers that may be included from one.
 
 Incorrect:
 
@@ -484,20 +484,6 @@ Incorrect:
     })
 ```
 
-```c
-static inline void compiler_barrier(void)
-{
-    asm volatile("" ::: "memory");
-}
-
-#define SWAP_VALUES(a, b)     \
-    do {                      \
-        typeof(a) tmp_ = (a); \
-        (a) = (b);            \
-        (b) = tmp_;           \
-    } while (0)
-```
-
 Correct:
 
 ```c
@@ -508,6 +494,15 @@ Correct:
         (a_ > b_) ? (a_ - b_) : (b_ - a_); \
     })
 ```
+
+```c
+static inline void compiler_barrier(void)
+{
+    asm volatile("" ::: "memory");
+}
+```
+
+Correct (public headers included from pure ISO standard modes):
 
 ```c
 static inline void compiler_barrier(void)
@@ -2607,7 +2602,8 @@ Correct (`platform/paths.h`):
 
 ### 5.20. GCC/Clang inline assembly
 
-In inline assembly, write one instruction per string. End every string except the last with `\n\t`.
+- Prefer `asm` in code written mainly for GCC and Clang under the default GNU11 dialect (`-std=gnu11`). Use `__asm__` in code that must strictly follow pure ISO C (such as `-std=c11`) or in public headers that may be included from such a mode (section [3.3](#33-marking-extensions)).
+- In inline assembly, write one instruction per string. End every string except the last with `\n\t`.
 
 `\n\t` is the separator recommended in the Extended Asm section of the GCC manual. `\n` is the line break between instructions. `\t` is the tab that indents each instruction to the instruction field in the assembly the compiler emits. The compiler itself breaks the line after the last instruction of an asm statement. Therefore, appending `\n\t` to the last string adds an extra line that holds only a tab.
 
@@ -2618,10 +2614,10 @@ static inline uint32_t read_max_cpuid_leaf(void)
 {
     uint32_t leaf;
 
-    __asm__ volatile("xorl %%eax, %%eax; cpuid"
-                     : "=a"(leaf)
-                     :
-                     : "ebx", "ecx", "edx", "cc");
+    asm volatile("xorl %%eax, %%eax; cpuid"
+                 : "=a"(leaf)
+                 :
+                 : "ebx", "ecx", "edx", "cc");
     return leaf;
 }
 ```
@@ -2633,11 +2629,11 @@ static inline uint32_t read_max_cpuid_leaf(void)
 {
     uint32_t leaf;
 
-    __asm__ volatile("xorl %%eax, %%eax\n\t"
-                     "cpuid"
-                     : "=a"(leaf)
-                     :
-                     : "ebx", "ecx", "edx", "cc");
+    asm volatile("xorl %%eax, %%eax\n\t"
+                 "cpuid"
+                 : "=a"(leaf)
+                 :
+                 : "ebx", "ecx", "edx", "cc");
     return leaf;
 }
 ```
@@ -3164,7 +3160,7 @@ static size_t gs_buffer_size;
 
 ### 6.11. Win32 API symbols and types
 
-When developing cross-platform code, write the names of Win32 API symbols and types (`CreateFileW`, `HANDLE`, `SOCKET`) in their original spelling. Do not wrap Win32 API names in other names. Do not imitate the Win32 API notation in names of your own.
+When developing cross-platform code, write the names of Win32 API symbols and types (`CreateFileW`, `HANDLE`, `SOCKET`) in their original spelling. Do not wrap Win32 API names in other names. Do not imitate the Win32 API notation in names of your own. In a Windows-only project, however, following Windows naming conventions for your own names is fine (section [1.1](#11-applicability)).
 
 Incorrect:
 
@@ -3750,7 +3746,7 @@ static void print_extension(const char *file_name)
 - Memory-mapped I/O
 - Local variables read after `setjmp`
 - Benchmark sinks that must not be optimized away
-- Inline assembly that must execute even if its result is unused, or must execute again on every call (`__asm__ volatile`)
+- Inline assembly that must execute even if its result is unused, or must execute again on every call (`asm volatile`)
 
 For synchronization between threads, use a mutex or atomic operations instead of `volatile`.
 
@@ -3888,11 +3884,11 @@ static inline int read_hardware_random(uint64_t *mut_value)
 {
     unsigned char is_ok;
 
-    __asm__ volatile("rdrand %0\n\t"
-                     "setc %1"
-                     : "=&r"(*mut_value), "=qm"(is_ok)
-                     :
-                     : "cc");
+    asm volatile("rdrand %0\n\t"
+                 "setc %1"
+                 : "=&r"(*mut_value), "=qm"(is_ok)
+                 :
+                 : "cc");
     return (is_ok != 0) ? 0 : -1;
 }
 ```
@@ -6693,17 +6689,18 @@ static int fill_history(struct history *mut_history, size_t count, int initial)
         return -1;
     }
 
-    mut_history->entries = malloc(count * sizeof(*mut_history->entries));
-    if (mut_history->entries == NULL) {
+    int *entries = malloc(count * sizeof(*entries));
+    if (entries == NULL) {
         return -1;
     }
 
-    const int *end = mut_history->entries + count;
+    const int *end = entries + count;
 
-    for (int *entry = mut_history->entries; entry < end; ++entry) {
+    for (int *entry = entries; entry < end; ++entry) {
         *entry = initial;
     }
 
+    mut_history->entries = entries;
     mut_history->count = count;
     return 0;
 }
@@ -7080,7 +7077,7 @@ clang-tidy path/to/file.c -- -std=gnu11
 
 ### 14.3. Compiler warnings
 
-- Build with `-Wall -Wextra -pedantic -Wshadow -Wformat -Werror=format-security` for GCC and GNU-driver Clang (including `clang` on Windows).
+- Build with `-Wall -Wextra -pedantic -Wshadow -Wformat -Werror=format-security` for GCC and GNU-driver Clang (including `clang` on Windows). Because Clang emits `-Wlanguage-extension-token` for `asm` under `-std=gnu11 -pedantic`, pass `-Wno-language-extension-token` to Clang builds, `clangd`, and `clang-tidy`.
 - Build with `/W4` for MSVC. `/W4` includes the shadowing warnings C4456, C4457, and C4459. MSVC has no C option equivalent to `-pedantic`. `/Za`, which disables language extensions, makes the compiler accept only C89.
 - Build with `/W4 -Wshadow /clang:-pedantic` for clang-cl. In clang-cl, `/W4` turns on only `-Wall -Wextra`.
 - Fix every warning except the unused diagnostics (section [13.2](#132-unused-diagnostics)).
@@ -7094,7 +7091,7 @@ Correct:
 
 ```sh
 gcc -std=gnu11 -Wall -Wextra -pedantic -Wshadow -Wformat -Werror=format-security -Wno-unused-parameter -c foo.c
-clang -std=gnu11 -Wall -Wextra -pedantic -Wshadow -Wformat -Werror=format-security -Wno-unused-parameter -c foo.c
+clang -std=gnu11 -Wall -Wextra -pedantic -Wshadow -Wformat -Werror=format-security -Wno-unused-parameter -Wno-language-extension-token -c foo.c
 ```
 
 Correct (MSVC and clang-cl):

@@ -12,6 +12,9 @@ set(gnu_common
     -Wformat
     -Werror=format-security
 )
+if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+    list(APPEND gnu_common -Wno-language-extension-token)
+endif()
 set(gnu_debug
     -O0
     -ggdb3

@@ -17,26 +17,26 @@
 /* Instruction Cache Displacement & Optimization Barriers */
 #if defined(__aarch64__)
 /* AArch64: 32 NOPs = 128 bytes. memory clobber to prevent CSEL/CINC */
-#define HEAVY_COLD_PATH()           \
-    __asm__ volatile(".rept 32\n\t" \
-                     "nop\n\t"      \
-                     ".endr")
-#define PREVENT_OPTIMIZE() __asm__ volatile("" : : : "memory")
+#define HEAVY_COLD_PATH()       \
+    asm volatile(".rept 32\n\t" \
+                 "nop\n\t"      \
+                 ".endr")
+#define PREVENT_OPTIMIZE() asm volatile("" : : : "memory")
 #define TARGET_ARCH_NAME "ARM64 (AArch64)"
 #elif defined(__x86_64__)
 /* x86_64: 128 NOPs = 128 bytes */
-#define HEAVY_COLD_PATH() __asm__ volatile(".fill 128, 1, 0x90")
+#define HEAVY_COLD_PATH() asm volatile(".fill 128, 1, 0x90")
 #define PREVENT_OPTIMIZE()
 #define TARGET_ARCH_NAME "x86_64"
 #elif defined(__riscv) && (__riscv_xlen == 64)
-#define HEAVY_COLD_PATH()                \
-    __asm__ volatile(".option push\n\t"  \
-                     ".option norvc\n\t" \
-                     ".rept 32\n\t"      \
-                     "nop\n\t"           \
-                     ".endr\n\t"         \
-                     ".option pop")
-#define PREVENT_OPTIMIZE() __asm__ volatile("" : : : "memory")
+#define HEAVY_COLD_PATH()            \
+    asm volatile(".option push\n\t"  \
+                 ".option norvc\n\t" \
+                 ".rept 32\n\t"      \
+                 "nop\n\t"           \
+                 ".endr\n\t"         \
+                 ".option pop")
+#define PREVENT_OPTIMIZE() asm volatile("" : : : "memory")
 #define TARGET_ARCH_NAME "RISC-V (RV64)"
 #else
 #error "Unsupported architecture. This benchmark requires x86_64, AArch64, or RISC-V (RV64)."
