@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
+#define ARRAY_SIZE(arr) (sizeof(arr) / sizeof((arr)[0]))
 
 #define ANSI_COLOR_RED "\x1b[31m"
 #define ANSI_COLOR_GREEN "\x1b[32m"
@@ -76,20 +76,21 @@ static const char *const gs_colors[] = {
     ANSI_COLOR_YELLOW,
 };
 
-static void print_mem_info(const void *const memory, size_t size,
-                           const struct member_info *const members, size_t member_count)
+static void print_mem_info(const void *memory, size_t size,
+                           const struct member_info *members, size_t member_count)
 {
-    const uint8_t *const bytes = memory;
+    const uint8_t *bytes = memory;
+    const size_t color_count = ARRAY_SIZE(gs_colors);
 
     printf("Total Size: %zu bytes\n", size);
     printf("Memory Layout (base: %p)\n ", memory);
 
     for (size_t i = 0; i < size; ++i) {
-        int color_index = -1;
+        int32_t color_index = -1;
 
         for (size_t j = 0; j < member_count; ++j) {
             if (i >= members[j].offset && i < members[j].offset + members[j].size) {
-                color_index = (int)(j % ARRAY_SIZE(gs_colors));
+                color_index = (int32_t)(j % color_count);
                 break;
             }
         }

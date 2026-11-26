@@ -1,7 +1,6 @@
 #define _POSIX_C_SOURCE 199309L
 
 #include <errno.h>
-#include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,29 +17,29 @@
 /* Instruction Cache Displacement & Optimization Barriers */
 #if defined(__aarch64__)
 /* AArch64: 32 NOPs = 128 bytes. memory clobber to prevent CSEL/CINC */
-# define HEAVY_COLD_PATH()           \
-     __asm__ volatile(".rept 32\n\t" \
-                      "nop\n\t"      \
-                      ".endr")
-# define PREVENT_OPTIMIZE() __asm__ volatile("" : : : "memory")
-# define TARGET_ARCH_NAME "ARM64 (AArch64)"
+#define HEAVY_COLD_PATH()           \
+    __asm__ volatile(".rept 32\n\t" \
+                     "nop\n\t"      \
+                     ".endr")
+#define PREVENT_OPTIMIZE() __asm__ volatile("" : : : "memory")
+#define TARGET_ARCH_NAME "ARM64 (AArch64)"
 #elif defined(__x86_64__)
 /* x86_64: 128 NOPs = 128 bytes */
-# define HEAVY_COLD_PATH() __asm__ volatile(".fill 128, 1, 0x90")
-# define PREVENT_OPTIMIZE()
-# define TARGET_ARCH_NAME "x86_64"
+#define HEAVY_COLD_PATH() __asm__ volatile(".fill 128, 1, 0x90")
+#define PREVENT_OPTIMIZE()
+#define TARGET_ARCH_NAME "x86_64"
 #elif defined(__riscv) && (__riscv_xlen == 64)
-# define HEAVY_COLD_PATH()                \
-     __asm__ volatile(".option push\n\t"  \
-                      ".option norvc\n\t" \
-                      ".rept 32\n\t"      \
-                      "nop\n\t"           \
-                      ".endr\n\t"         \
-                      ".option pop")
-# define PREVENT_OPTIMIZE() __asm__ volatile("" : : : "memory")
-# define TARGET_ARCH_NAME "RISC-V (RV64)"
+#define HEAVY_COLD_PATH()                \
+    __asm__ volatile(".option push\n\t"  \
+                     ".option norvc\n\t" \
+                     ".rept 32\n\t"      \
+                     "nop\n\t"           \
+                     ".endr\n\t"         \
+                     ".option pop")
+#define PREVENT_OPTIMIZE() __asm__ volatile("" : : : "memory")
+#define TARGET_ARCH_NAME "RISC-V (RV64)"
 #else
-# error "Unsupported architecture. This benchmark requires x86_64, AArch64, or RISC-V (RV64)."
+#error "Unsupported architecture. This benchmark requires x86_64, AArch64, or RISC-V (RV64)."
 #endif
 
 static inline double compute_elapsed_seconds(struct timespec start, struct timespec end)
@@ -84,7 +83,7 @@ int main(void)
         }
     }
     clock_gettime(CLOCK_MONOTONIC, &end);
-    printf("1. Default (No Hint) : %.6f sec (sum=%" PRIu64 ")\n",
+    printf("1. Default (No Hint) : %.6f sec (sum=%lu)\n",
            compute_elapsed_seconds(start, end), sum);
 
     /* Test 2: With likely() Hint */
@@ -103,7 +102,7 @@ int main(void)
         }
     }
     clock_gettime(CLOCK_MONOTONIC, &end);
-    printf("2. Likely (Optimized): %.6f sec (sum=%" PRIu64 ")\n",
+    printf("2. Likely (Optimized): %.6f sec (sum=%lu)\n",
            compute_elapsed_seconds(start, end), sum);
 
     free(data);

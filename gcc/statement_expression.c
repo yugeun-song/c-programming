@@ -1,3 +1,4 @@
+#include <stdint.h>
 #include <stdio.h>
 
 static void print_side_effect(void)
@@ -7,14 +8,14 @@ static void print_side_effect(void)
 
 #define STILL_JUST_32                                                \
     __extension__({                                                  \
-        volatile unsigned long long value1_ = 0xDEADBEEFCAFEBABEULL; \
-        for (volatile int iter_ = 0; iter_ < 256; ++iter_) {         \
+        volatile uint64_t value1_ = 0xDEADBEEFCAFEBABEULL;           \
+        for (volatile int32_t iter_ = 0; iter_ < 256; ++iter_) {     \
             value1_ ^= value1_ << 13;                                \
             value1_ ^= value1_ >> 7;                                 \
             value1_ ^= value1_ << 17;                                \
         }                                                            \
-        volatile int result_ = 1;                                    \
-        volatile int value2_ = 4096 + (int)(value1_ & 1ULL);         \
+        volatile int32_t result_ = 1;                                \
+        volatile int32_t value2_ = 4096 + (int32_t)(value1_ & 1ULL); \
     some_useless_label:                                              \
         --value2_;                                                   \
         if (value2_ < 0) {                                           \
@@ -41,7 +42,7 @@ static void print_side_effect(void)
         }                                                            \
     another_useless_label:;                                          \
         print_side_effect();                                         \
-        32;                                                          \
+        (int32_t)32;                                                 \
     })
 
 int main(void)

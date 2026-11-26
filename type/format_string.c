@@ -9,9 +9,9 @@
 
 int main(void)
 {
-    char char_min = (char)(((char)-1 < 0) ? SIGNED_MIN(char, unsigned char) : 0);
-    char char_max =
-        (char)(((char)-1 < 0) ? SIGNED_MAX(char, unsigned char) : UNSIGNED_MAX(unsigned char));
+    char char_min = (char)((((char)-1) < 0) ? SIGNED_MIN(char, unsigned char) : 0);
+    char char_max = (char)((((char)-1) < 0) ? SIGNED_MAX(char, unsigned char)
+                                            : UNSIGNED_MAX(unsigned char));
     unsigned char uchar_max = UNSIGNED_MAX(unsigned char);
 
     short short_min = SIGNED_MIN(short, unsigned short);
@@ -34,31 +34,31 @@ int main(void)
     double d = 2.718282;
     long double ld = 1.618034L;
 
-    const char *const str = "Hello, Architecture!";
+    const char *str = "Hello, Architecture!";
     size_t pointer_size = sizeof(void *);
 
 #if defined(_WIN32) || defined(_WIN64)
-# define TARGET_OS_NAME "Windows"
+#define TARGET_OS_NAME "Windows"
 #elif defined(__linux__)
-# define TARGET_OS_NAME "Linux"
+#define TARGET_OS_NAME "Linux"
 #elif defined(__APPLE__) && defined(__MACH__)
-# define TARGET_OS_NAME "macOS"
+#define TARGET_OS_NAME "macOS"
 #elif defined(__FreeBSD__)
-# define TARGET_OS_NAME "FreeBSD"
+#define TARGET_OS_NAME "FreeBSD"
 #elif defined(__NetBSD__)
-# define TARGET_OS_NAME "NetBSD"
+#define TARGET_OS_NAME "NetBSD"
 #elif defined(__OpenBSD__)
-# define TARGET_OS_NAME "OpenBSD"
+#define TARGET_OS_NAME "OpenBSD"
 #elif defined(__DragonFly__)
-# define TARGET_OS_NAME "DragonFly BSD"
+#define TARGET_OS_NAME "DragonFly BSD"
 #else
-# define TARGET_OS_NAME "unknown"
+#define TARGET_OS_NAME "unknown"
 #endif
     printf("Current OS           : %s\n", TARGET_OS_NAME);
 
-#if defined(__x86_64__) || defined(_M_X64)
+#if defined(__x86_64__)
     printf("Current Architecture : x64 (64-bit)\n\n");
-#elif defined(__aarch64__) || defined(_M_ARM64)
+#elif defined(__aarch64__)
     printf("Current Architecture : ARM64 (64-bit)\n\n");
 #elif defined(__riscv) && (__riscv_xlen == 64)
     printf("Current Architecture : RISC-V RV64 (64-bit)\n\n");
@@ -95,7 +95,7 @@ int main(void)
            "%-20s (%%lf,  %2zu bytes)   VAL: %-20lf\n",
            "float", sizeof(f), f, "double", sizeof(d), d);
 
-#if defined(_MSC_VER) || (defined(__MINGW32__) && !defined(__USE_MINGW_ANSI_STDIO))
+#if defined(_WIN32)
     printf("%-20s (%%f,   %2zu bytes)   VAL: %-20f\n\n", "long double", sizeof(ld), (double)ld);
 #else
     printf("%-20s (%%Lf,  %2zu bytes)   VAL: %-20Lf\n\n", "long double", sizeof(ld), ld);
