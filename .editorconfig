@@ -13,3 +13,10 @@ insert_final_newline = true
 
 [*.{json,yml,yaml,md}]
 indent_size = 2
+
+[*.{bat,ps1}]
+end_of_line = crlf
+
+[*.sh]
+indent_style = space
+indent_size = 4

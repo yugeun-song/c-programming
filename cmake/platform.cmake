@@ -7,7 +7,55 @@ function(report label)
     set_property(GLOBAL APPEND PROPERTY CONFIGURE_REPORT "=> ${label}: ${text}")
 endfunction()
 
+# Facts that scripts/audit-binaries.py checks each program against. flush_report writes them to
+# programs.json in every mode directory of bin/.
+function(record_program path)
+    cmake_parse_arguments(PARSE_ARGV 1 ARG "NO_GPROF;STATIC;FREESTANDING;NO_C" "" "")
+    set(gprof true)
+    set(compiled_c true)
+    if(ARG_NO_C)
+        set(compiled_c false)
+    endif()
+    set(static false)
+    set(hosted true)
+    if(ARG_NO_GPROF OR ARG_FREESTANDING)
+        set(gprof false)
+    endif()
+    if(ARG_STATIC OR ARG_FREESTANDING)
+        set(static true)
+    endif()
+    if(ARG_FREESTANDING)
+        set(hosted false)
+    endif()
+    string(CONCAT fact
+        "{\"path\": \"${path}\", \"c\": ${compiled_c}, \"gprof\": ${gprof}, "
+        "\"static\": ${static}, \"hosted\": ${hosted}}"
+    )
+    set_property(GLOBAL APPEND PROPERTY PROGRAM_FACTS "${fact}")
+endfunction()
+
 function(flush_report)
+    get_property(facts GLOBAL PROPERTY PROGRAM_FACTS)
+    if(facts)
+        list(JOIN facts ",\n    " entries)
+        set(manifest "${CMAKE_BINARY_DIR}/programs-$<CONFIG>.json")
+        string(CONCAT manifest_body
+            "{\n"
+            "  \"sanitize\": \"${SANITIZE}\",\n"
+            "  \"programs\": [\n"
+            "    ${entries}\n"
+            "  ]\n"
+            "}\n"
+        )
+        file(GENERATE OUTPUT "${manifest}" CONTENT "${manifest_body}")
+        add_custom_command(
+            OUTPUT "${BIN_DIR}/programs.json"
+            COMMAND "${CMAKE_COMMAND}" -E copy "${manifest}" "${BIN_DIR}/programs.json"
+            DEPENDS "${manifest}"
+            VERBATIM
+        )
+        add_custom_target(program_manifest ALL DEPENDS "${BIN_DIR}/programs.json")
+    endif()
     get_property(lines GLOBAL PROPERTY CONFIGURE_REPORT)
     list(JOIN lines "\n" text)
     string(MD5 report_id "${text}")
@@ -19,13 +67,20 @@ endfunction()
 
 file(REAL_PATH "${CMAKE_C_COMPILER}" compiler_file)
 file(TIMESTAMP "${compiler_file}" compiler_stamp "%s")
-string(MD5 toolchain_id "${compiler_file} ${compiler_stamp} ${CMAKE_C_COMPILER_TARGET} ${CMAKE_SYSROOT} ${CMAKE_C_FLAGS} ${CMAKE_EXE_LINKER_FLAGS}")
+string(CONCAT toolchain_sig
+    "${compiler_file} ${compiler_stamp} ${CMAKE_C_COMPILER_TARGET} ${CMAKE_SYSROOT} "
+    "${CMAKE_C_FLAGS} ${CMAKE_ASM_FLAGS} ${CMAKE_EXE_LINKER_FLAGS}"
+)
+string(MD5 toolchain_id "${toolchain_sig}")
 if(NOT toolchain_id STREQUAL "$CACHE{TOOLCHAIN_HASH}")
     if(DEFINED CACHE{TOOLCHAIN_HASH})
         report("toolchain" "changed since the last configure, probed again")
     endif()
     get_property(cached DIRECTORY PROPERTY CACHE_VARIABLES)
-    list(FILTER cached INCLUDE REGEX "^(ARCH_IS_|ACCEPTS_|LINKS_|HAVE_|GCC_VERSION_MATCHES$|LTO_SUPPORTED$)")
+    set(probe_cache_regex
+        "^(ARCH_IS_|ISA_HAS_|ACCEPTS_|LINKS_|HAVE_|IS_|GCC_VERSION_MATCHES$|LTO_SUPPORTED$)"
+    )
+    list(FILTER cached INCLUDE REGEX "${probe_cache_regex}")
     foreach(entry IN LISTS cached)
         unset(${entry} CACHE)
     endforeach()
@@ -33,56 +88,92 @@ if(NOT toolchain_id STREQUAL "$CACHE{TOOLCHAIN_HASH}")
 endif()
 
 if(NOT DEFINED SUPPORTED_OSES)
-    set(SUPPORTED_OSES Linux Windows)
+    set(SUPPORTED_OSES Linux FreeBSD OpenBSD NetBSD Darwin Windows)
 endif()
 if(NOT DEFINED SUPPORTED_ARCHES)
-    set(SUPPORTED_ARCHES x86_64 aarch64 riscv64)
+    set(SUPPORTED_ARCHES x86_64 aarch64 riscv64 riscv32)
 endif()
 if(NOT CMAKE_SYSTEM_NAME IN_LIST SUPPORTED_OSES)
     list(JOIN SUPPORTED_OSES ", " oses_text)
-    message(FATAL_ERROR "unsupported target OS '${CMAKE_SYSTEM_NAME}'; this project targets ${oses_text}")
+    message(FATAL_ERROR
+        "unsupported target OS '${CMAKE_SYSTEM_NAME}'; this project targets ${oses_text}"
+    )
 endif()
-string(TOLOWER "${CMAKE_SYSTEM_NAME}" TARGET_OS)
+if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    set(TARGET_OS macos)
+else()
+    string(TOLOWER "${CMAKE_SYSTEM_NAME}" TARGET_OS)
+endif()
+
+foreach(os_candidate linux freebsd openbsd netbsd macos windows)
+    if(TARGET_OS STREQUAL os_candidate)
+        set(IS_${os_candidate} TRUE)
+    else()
+        set(IS_${os_candidate} FALSE)
+    endif()
+    string(TOUPPER "${os_candidate}" os_upper)
+    set(IS_${os_upper} ${IS_${os_candidate}} CACHE INTERNAL "")
+endforeach()
+if(TARGET_OS MATCHES "^(freebsd|openbsd|netbsd)$")
+    set(IS_BSD TRUE CACHE INTERNAL "")
+else()
+    set(IS_BSD FALSE CACHE INTERNAL "")
+endif()
+if(NOT TARGET_OS STREQUAL "windows")
+    set(IS_UNIX TRUE CACHE INTERNAL "")
+else()
+    set(IS_UNIX FALSE CACHE INTERNAL "")
+endif()
 
 if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
-    execute_process(COMMAND "${CMAKE_C_COMPILER}" -dumpfullversion OUTPUT_VARIABLE gcc_version ERROR_QUIET)
+    execute_process(
+        COMMAND "${CMAKE_C_COMPILER}" -dumpfullversion
+        OUTPUT_VARIABLE gcc_version
+        ERROR_QUIET
+    )
     string(REGEX MATCH "^([0-9]+)\\.([0-9]+)" gcc_version "${gcc_version}")
-    check_c_source_compiles("#if __GNUC__ != ${CMAKE_MATCH_1}+0 || __GNUC_MINOR__ != ${CMAKE_MATCH_2}+0\n#error\n#endif\nint main(void) { return 0; }" GCC_VERSION_MATCHES)
+    set(gcc_version_probe
+        "#if __GNUC__ != ${CMAKE_MATCH_1}+0 || __GNUC_MINOR__ != ${CMAKE_MATCH_2}+0\n"
+        "#error\n#endif\nint main(void) { return 0; }"
+    )
+    string(CONCAT gcc_version_probe ${gcc_version_probe})
+    check_c_source_compiles("${gcc_version_probe}" GCC_VERSION_MATCHES)
 endif()
 if(CMAKE_C_COMPILER_ID STREQUAL "GNU" AND GCC_VERSION_MATCHES)
     set(TARGET_CC gcc)
     set(FLAG_SYNTAX gnu)
-elseif(CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "GNU")
+elseif((CMAKE_C_COMPILER_ID STREQUAL "Clang" OR CMAKE_C_COMPILER_ID STREQUAL "AppleClang")
+       AND CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "GNU")
     set(TARGET_CC clang)
     set(FLAG_SYNTAX gnu)
-elseif(CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
-    set(TARGET_CC clang)
-    set(FLAG_SYNTAX msvc)
-elseif(CMAKE_C_COMPILER_ID STREQUAL "MSVC")
-    set(TARGET_CC msvc)
-    set(FLAG_SYNTAX msvc)
 else()
-    message(FATAL_ERROR "${CMAKE_C_COMPILER} is not GCC, Clang or MSVC (CMake ID '${CMAKE_C_COMPILER_ID}' ${CMAKE_C_COMPILER_VERSION})")
+    message(FATAL_ERROR
+        "${CMAKE_C_COMPILER} is not GCC or GNU-driver Clang "
+        "(CMake ID '${CMAKE_C_COMPILER_ID}' ${CMAKE_C_COMPILER_VERSION}, "
+        "frontend '${CMAKE_C_COMPILER_FRONTEND_VARIANT}')"
+    )
 endif()
 get_filename_component(compiler_name "${CMAKE_C_COMPILER}" NAME)
-if(TARGET_OS STREQUAL "linux" AND NOT FLAG_SYNTAX STREQUAL "gnu")
-    message(FATAL_ERROR "linux builds use GCC or Clang, not ${compiler_name}")
-elseif(TARGET_OS STREQUAL "windows" AND NOT FLAG_SYNTAX STREQUAL "msvc")
-    message(FATAL_ERROR "windows builds use MSVC or clang-cl, not ${compiler_name}")
+if(TARGET_OS STREQUAL "windows" AND NOT TARGET_CC STREQUAL "clang")
+    message(FATAL_ERROR "windows builds use Clang, not ${compiler_name}")
+elseif(TARGET_OS STREQUAL "macos" AND NOT TARGET_CC STREQUAL "clang")
+    message(FATAL_ERROR "macos builds use Clang, not ${compiler_name}")
 endif()
-set(KNOWN_DIALECTS gcc clang msvc gnu)
+set(KNOWN_DIALECTS gcc clang gnu)
 set(C_DIALECTS ${TARGET_CC} ${FLAG_SYNTAX})
 list(REMOVE_DUPLICATES C_DIALECTS)
 
 set(arch_predicates
-    x86_64 "defined(__x86_64__) || defined(_M_X64)"
-    aarch64 "defined(__aarch64__) || defined(_M_ARM64)"
+    x86_64 "defined(__x86_64__)"
+    aarch64 "defined(__aarch64__)"
     riscv64 "defined(__riscv) && __riscv_xlen == 64"
+    riscv32 "defined(__riscv) && __riscv_xlen == 32"
 )
 set(TARGET_ARCH "")
 while(arch_predicates)
     list(POP_FRONT arch_predicates arch predicate)
-    check_c_source_compiles("#if !(${predicate})\n#error\n#endif\nint main(void) { return 0; }" ARCH_IS_${arch})
+    set(arch_probe "#if !(${predicate})\n#error\n#endif\nint main(void) { return 0; }")
+    check_c_source_compiles("${arch_probe}" ARCH_IS_${arch})
     if(ARCH_IS_${arch} AND arch IN_LIST SUPPORTED_ARCHES)
         list(APPEND TARGET_ARCH ${arch})
     endif()
@@ -93,7 +184,25 @@ if(NOT arch_count EQUAL 1)
     message(FATAL_ERROR "unsupported target architecture; this project targets ${arches_text}")
 endif()
 if(TARGET_OS STREQUAL "windows" AND NOT TARGET_ARCH STREQUAL "x86_64")
-    message(FATAL_ERROR "unsupported combination: windows on ${TARGET_ARCH}; windows builds target x86_64 only")
+    message(FATAL_ERROR
+        "unsupported combination: windows on ${TARGET_ARCH}; "
+        "windows executable builds target x86_64 only"
+    )
+elseif(TARGET_OS STREQUAL "macos" AND NOT TARGET_ARCH STREQUAL "aarch64")
+    message(FATAL_ERROR
+        "unsupported combination: macos on ${TARGET_ARCH}; "
+        "macos executable builds target aarch64 only"
+    )
+endif()
+
+if(TARGET_ARCH STREQUAL "x86_64")
+    set(ARCH_PATHS x86_64 common)
+elseif(TARGET_ARCH STREQUAL "aarch64")
+    set(ARCH_PATHS aarch64 common)
+elseif(TARGET_ARCH STREQUAL "riscv64")
+    set(ARCH_PATHS riscv/rv64 riscv common)
+elseif(TARGET_ARCH STREQUAL "riscv32")
+    set(ARCH_PATHS riscv/rv32 riscv common)
 endif()
 
 set(TARGET_NAME ${TARGET_ARCH}-${TARGET_OS}-${TARGET_CC})
@@ -101,11 +210,136 @@ if(EXPECTED_PRESET AND NOT EXPECTED_PRESET STREQUAL TARGET_NAME)
     message(FATAL_ERROR "preset ${EXPECTED_PRESET} resolved to ${TARGET_NAME}")
 endif()
 
+# Tests of a Linux build for another architecture run under QEMU user mode, which finds the
+# dynamic loader and libraries of the target in its sysroot.
+cmake_host_system_information(RESULT host_arch QUERY OS_PLATFORM)
+if(host_arch MATCHES "^(amd64|AMD64|x64)$")
+    set(host_arch x86_64)
+elseif(host_arch STREQUAL "arm64")
+    set(host_arch aarch64)
+endif()
+if(NOT DEFINED CMAKE_CROSSCOMPILING_EMULATOR
+   AND TARGET_OS STREQUAL "linux"
+   AND CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux"
+   AND NOT TARGET_ARCH STREQUAL host_arch)
+    find_program(QEMU_USER qemu-${TARGET_ARCH})
+    set(emulator_sysroot "${CMAKE_SYSROOT}")
+    if(NOT emulator_sysroot)
+        execute_process(
+            COMMAND "${CMAKE_C_COMPILER}" -print-sysroot
+            OUTPUT_VARIABLE emulator_sysroot
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+            ERROR_QUIET
+        )
+    endif()
+    if(QEMU_USER)
+        set(CMAKE_CROSSCOMPILING_EMULATOR "${QEMU_USER}" -cpu max)
+        if(emulator_sysroot)
+            list(APPEND CMAKE_CROSSCOMPILING_EMULATOR -L "${emulator_sysroot}")
+        endif()
+        list(JOIN CMAKE_CROSSCOMPILING_EMULATOR " " emulator_text)
+        report("test emulator" "${emulator_text}")
+    else()
+        report("test emulator"
+            "none, qemu-${TARGET_ARCH} not found, so check cannot run the tests"
+        )
+    endif()
+endif()
+if(TARGET_OS STREQUAL "linux"
+   AND CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux"
+   AND TARGET_ARCH STREQUAL host_arch)
+    set(CAN_RUN_PROGRAMS TRUE)
+elseif(CMAKE_CROSSCOMPILING_EMULATOR)
+    set(CAN_RUN_PROGRAMS TRUE)
+elseif(TARGET_OS STREQUAL "windows" AND CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
+    set(CAN_RUN_PROGRAMS TRUE)
+else()
+    set(CAN_RUN_PROGRAMS FALSE)
+endif()
+
+set(isa_predicates "")
+if(TARGET_ARCH STREQUAL "x86_64")
+    set(isa_predicates
+        SSE2 "defined(__SSE2__)"
+        SSE4_2 "defined(__SSE4_2__)"
+        AVX "defined(__AVX__)"
+        AVX2 "defined(__AVX2__)"
+        AVX512F "defined(__AVX512F__)"
+        BMI "defined(__BMI__)"
+        BMI2 "defined(__BMI2__)"
+        POPCNT "defined(__POPCNT__)"
+        AES "defined(__AES__)"
+    )
+elseif(TARGET_ARCH STREQUAL "aarch64")
+    set(isa_predicates
+        NEON "defined(__ARM_NEON)"
+        FP "defined(__ARM_FP)"
+        LSE "defined(__ARM_FEATURE_ATOMICS)"
+        CRC32 "defined(__ARM_FEATURE_CRC32)"
+        CRYPTO "defined(__ARM_FEATURE_CRYPTO)"
+        DOTPROD "defined(__ARM_FEATURE_DOTPROD)"
+        SVE "defined(__ARM_FEATURE_SVE)"
+    )
+elseif(TARGET_ARCH MATCHES "^riscv")
+    set(isa_predicates
+        RV_I "defined(__riscv_i)"
+        RV_M "defined(__riscv_m) || defined(__riscv_mul)"
+        RV_A "defined(__riscv_a) || defined(__riscv_atomic)"
+        RV_F "defined(__riscv_f) || defined(__riscv_flen) && __riscv_flen >= 32"
+        RV_D "defined(__riscv_d) || defined(__riscv_flen) && __riscv_flen >= 64"
+        RV_C "defined(__riscv_c) || defined(__riscv_compressed)"
+        RV_V "defined(__riscv_v)"
+        RV_ZICSR "defined(__riscv_zicsr)"
+        RV_ZIFENCEI "defined(__riscv_zifencei)"
+        RV_ZBA "defined(__riscv_zba)"
+        RV_ZBB "defined(__riscv_zbb)"
+        RV_ZBC "defined(__riscv_zbc)"
+        RV_ZBS "defined(__riscv_zbs)"
+    )
+endif()
+set(DETECTED_ISA_EXTENSIONS "")
+while(isa_predicates)
+    list(POP_FRONT isa_predicates ext predicate)
+    set(isa_probe "#if !(${predicate})\n#error\n#endif\nint main(void) { return 0; }")
+    check_c_source_compiles("${isa_probe}" ISA_HAS_${ext})
+    if(ISA_HAS_${ext})
+        list(APPEND DETECTED_ISA_EXTENSIONS ${ext})
+    endif()
+endwhile()
+
 check_symbol_exists(__GLIBC__ "features.h" HAVE_GLIBC)
+check_symbol_exists(__FreeBSD__ "sys/param.h" HAVE_FREEBSD_LIBC)
+check_symbol_exists(__OpenBSD__ "sys/param.h" HAVE_OPENBSD_LIBC)
+check_symbol_exists(__NetBSD__ "sys/param.h" HAVE_NETBSD_LIBC)
+check_symbol_exists(__APPLE__ "TargetConditionals.h" HAVE_DARWIN_LIBC)
+check_symbol_exists(_UCRT "corecrt.h" HAVE_UCRT)
 set(CMAKE_REQUIRED_DEFINITIONS -D_POSIX_C_SOURCE=199309L)
 check_symbol_exists(clock_gettime "time.h" HAVE_CLOCK_GETTIME)
 unset(CMAKE_REQUIRED_DEFINITIONS)
 
+if(HAVE_GLIBC)
+    set(TARGET_LIBC "glibc")
+elseif(HAVE_FREEBSD_LIBC)
+    set(TARGET_LIBC "FreeBSD libc")
+elseif(HAVE_OPENBSD_LIBC)
+    set(TARGET_LIBC "OpenBSD libc")
+elseif(HAVE_NETBSD_LIBC)
+    set(TARGET_LIBC "NetBSD libc")
+elseif(HAVE_DARWIN_LIBC)
+    set(TARGET_LIBC "Darwin libSystem")
+elseif(HAVE_UCRT)
+    set(TARGET_LIBC "Windows UCRT")
+else()
+    set(TARGET_LIBC "standard C runtime")
+endif()
+
 list(JOIN C_DIALECTS "," dialects_shown)
-report("target" "${TARGET_NAME}, ${compiler_name} ${CMAKE_C_COMPILER_VERSION}, ${FLAG_SYNTAX} flag syntax,"
-       "dialects ${dialects_shown}")
+list(JOIN DETECTED_ISA_EXTENSIONS " " isa_shown)
+if(isa_shown STREQUAL "")
+    set(isa_shown "base")
+endif()
+report("target"
+    "${TARGET_NAME}, ${compiler_name} ${CMAKE_C_COMPILER_VERSION},"
+    "${TARGET_LIBC}, ${FLAG_SYNTAX} flag syntax, dialects ${dialects_shown}"
+)
+report("baseline ISA extensions" "${isa_shown}")

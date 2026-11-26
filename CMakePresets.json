@@ -4,16 +4,13 @@
     {
       "name": "base",
       "hidden": true,
+      "generator": "Ninja Multi-Config",
       "binaryDir": "${sourceDir}/build/${presetName}",
       "environment": {
         "CFLAGS": "",
         "LDFLAGS": "",
         "CMAKE_TOOLCHAIN_FILE": "",
-        "CCC_OVERRIDE_OPTIONS": "#",
-        "CL": "",
-        "_CL_": "",
-        "LINK": "",
-        "_LINK_": ""
+        "CCC_OVERRIDE_OPTIONS": "#"
       },
       "cacheVariables": {
         "EXPECTED_PRESET": "${presetName}"
@@ -23,31 +20,55 @@
       "name": "linux",
       "hidden": true,
       "inherits": "base",
-      "generator": "Ninja Multi-Config",
-      "condition": {
-        "type": "equals",
-        "lhs": "${hostSystemName}",
-        "rhs": "Linux"
+      "cacheVariables": {
+        "CMAKE_SYSTEM_NAME": "Linux"
+      }
+    },
+    {
+      "name": "freebsd",
+      "hidden": true,
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_NAME": "FreeBSD"
+      }
+    },
+    {
+      "name": "openbsd",
+      "hidden": true,
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_NAME": "OpenBSD"
+      }
+    },
+    {
+      "name": "netbsd",
+      "hidden": true,
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_NAME": "NetBSD"
+      }
+    },
+    {
+      "name": "macos",
+      "hidden": true,
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_NAME": "Darwin"
       }
     },
     {
       "name": "windows",
       "hidden": true,
       "inherits": "base",
-      "architecture": {
-        "value": "x64",
-        "strategy": "set"
-      },
-      "condition": {
-        "type": "equals",
-        "lhs": "${hostSystemName}",
-        "rhs": "Windows"
+      "cacheVariables": {
+        "CMAKE_SYSTEM_NAME": "Windows"
       }
     },
     {
       "name": "x86_64-linux-gcc",
       "inherits": "linux",
       "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "x86_64",
         "CMAKE_C_COMPILER": "gcc"
       }
     },
@@ -55,14 +76,15 @@
       "name": "x86_64-linux-clang",
       "inherits": "linux",
       "cacheVariables": {
-        "CMAKE_C_COMPILER": "clang"
+        "CMAKE_SYSTEM_PROCESSOR": "x86_64",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "x86_64-linux-gnu"
       }
     },
     {
       "name": "aarch64-linux-gcc",
       "inherits": "linux",
       "cacheVariables": {
-        "CMAKE_SYSTEM_NAME": "Linux",
         "CMAKE_SYSTEM_PROCESSOR": "aarch64",
         "CMAKE_C_COMPILER": "aarch64-linux-gnu-gcc"
       }
@@ -71,7 +93,6 @@
       "name": "aarch64-linux-clang",
       "inherits": "linux",
       "cacheVariables": {
-        "CMAKE_SYSTEM_NAME": "Linux",
         "CMAKE_SYSTEM_PROCESSOR": "aarch64",
         "CMAKE_C_COMPILER": "clang",
         "CMAKE_C_COMPILER_TARGET": "aarch64-linux-gnu",
@@ -83,7 +104,6 @@
       "name": "riscv64-linux-gcc",
       "inherits": "linux",
       "cacheVariables": {
-        "CMAKE_SYSTEM_NAME": "Linux",
         "CMAKE_SYSTEM_PROCESSOR": "riscv64",
         "CMAKE_C_COMPILER": "riscv64-linux-gnu-gcc"
       }
@@ -92,24 +112,268 @@
       "name": "riscv64-linux-clang",
       "inherits": "linux",
       "cacheVariables": {
-        "CMAKE_SYSTEM_NAME": "Linux",
         "CMAKE_SYSTEM_PROCESSOR": "riscv64",
         "CMAKE_C_COMPILER": "clang",
         "CMAKE_C_COMPILER_TARGET": "riscv64-linux-gnu",
         "CMAKE_SYSROOT": "/usr/riscv64-linux-gnu",
+        "CMAKE_C_FLAGS": "-march=rv64gc -mabi=lp64d",
         "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld"
       }
     },
     {
-      "name": "x86_64-windows-msvc",
-      "inherits": "windows"
+      "name": "riscv32-linux-gcc",
+      "inherits": "linux",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "riscv32",
+        "CMAKE_C_COMPILER": "riscv32-linux-gnu-gcc"
+      }
+    },
+    {
+      "name": "riscv32-linux-clang",
+      "inherits": "linux",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "riscv32",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "riscv32-linux-gnu",
+        "CMAKE_SYSROOT": "/usr/riscv32-linux-gnu",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld"
+      }
+    },
+    {
+      "name": "x86_64-freebsd-clang",
+      "inherits": "freebsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "x86_64",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "x86_64-unknown-freebsd",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld"
+      }
+    },
+    {
+      "name": "x86_64-freebsd-gcc",
+      "inherits": "freebsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "x86_64",
+        "CMAKE_C_COMPILER": "gcc"
+      }
+    },
+    {
+      "name": "aarch64-freebsd-clang",
+      "inherits": "freebsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "aarch64",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "aarch64-unknown-freebsd",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld"
+      }
+    },
+    {
+      "name": "aarch64-freebsd-gcc",
+      "inherits": "freebsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "aarch64",
+        "CMAKE_C_COMPILER": "gcc"
+      }
+    },
+    {
+      "name": "riscv64-freebsd-clang",
+      "inherits": "freebsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "riscv64",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "riscv64-unknown-freebsd",
+        "CMAKE_C_FLAGS": "-march=rv64gc -mabi=lp64d",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld"
+      }
+    },
+    {
+      "name": "riscv64-freebsd-gcc",
+      "inherits": "freebsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "riscv64",
+        "CMAKE_C_COMPILER": "gcc"
+      }
+    },
+    {
+      "name": "riscv32-freebsd-clang",
+      "inherits": "freebsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "riscv32",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "riscv32-unknown-freebsd",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld"
+      }
+    },
+    {
+      "name": "riscv32-freebsd-gcc",
+      "inherits": "freebsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "riscv32",
+        "CMAKE_C_COMPILER": "gcc"
+      }
+    },
+    {
+      "name": "x86_64-openbsd-clang",
+      "inherits": "openbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "x86_64",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "x86_64-unknown-openbsd",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld"
+      }
+    },
+    {
+      "name": "x86_64-openbsd-gcc",
+      "inherits": "openbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "x86_64",
+        "CMAKE_C_COMPILER": "egcc"
+      }
+    },
+    {
+      "name": "aarch64-openbsd-clang",
+      "inherits": "openbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "aarch64",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "aarch64-unknown-openbsd",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld"
+      }
+    },
+    {
+      "name": "aarch64-openbsd-gcc",
+      "inherits": "openbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "aarch64",
+        "CMAKE_C_COMPILER": "egcc"
+      }
+    },
+    {
+      "name": "riscv64-openbsd-clang",
+      "inherits": "openbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "riscv64",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "riscv64-unknown-openbsd",
+        "CMAKE_C_FLAGS": "-march=rv64gc -mabi=lp64d",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld"
+      }
+    },
+    {
+      "name": "riscv64-openbsd-gcc",
+      "inherits": "openbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "riscv64",
+        "CMAKE_C_COMPILER": "egcc"
+      }
+    },
+    {
+      "name": "riscv32-openbsd-clang",
+      "inherits": "openbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "riscv32",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "riscv32-unknown-openbsd",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld"
+      }
+    },
+    {
+      "name": "riscv32-openbsd-gcc",
+      "inherits": "openbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "riscv32",
+        "CMAKE_C_COMPILER": "egcc"
+      }
+    },
+    {
+      "name": "x86_64-netbsd-gcc",
+      "inherits": "netbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "x86_64",
+        "CMAKE_C_COMPILER": "gcc"
+      }
+    },
+    {
+      "name": "x86_64-netbsd-clang",
+      "inherits": "netbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "x86_64",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "x86_64-unknown-netbsd",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld"
+      }
+    },
+    {
+      "name": "aarch64-netbsd-gcc",
+      "inherits": "netbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "aarch64",
+        "CMAKE_C_COMPILER": "gcc"
+      }
+    },
+    {
+      "name": "aarch64-netbsd-clang",
+      "inherits": "netbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "aarch64",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "aarch64-unknown-netbsd",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld"
+      }
+    },
+    {
+      "name": "riscv64-netbsd-gcc",
+      "inherits": "netbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "riscv64",
+        "CMAKE_C_COMPILER": "gcc"
+      }
+    },
+    {
+      "name": "riscv64-netbsd-clang",
+      "inherits": "netbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "riscv64",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "riscv64-unknown-netbsd",
+        "CMAKE_C_FLAGS": "-march=rv64gc -mabi=lp64d",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld"
+      }
+    },
+    {
+      "name": "riscv32-netbsd-gcc",
+      "inherits": "netbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "riscv32",
+        "CMAKE_C_COMPILER": "gcc"
+      }
+    },
+    {
+      "name": "riscv32-netbsd-clang",
+      "inherits": "netbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "riscv32",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "riscv32-unknown-netbsd",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld"
+      }
+    },
+    {
+      "name": "aarch64-macos-clang",
+      "inherits": "macos",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "aarch64",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "aarch64-apple-darwin"
+      }
     },
     {
       "name": "x86_64-windows-clang",
       "inherits": "windows",
-      "toolset": {
-        "value": "ClangCL",
-        "strategy": "set"
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "x86_64",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "x86_64-pc-windows-msvc"
       }
     }
   ]

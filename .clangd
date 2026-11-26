@@ -1,0 +1,4 @@
+CompileFlags:
+  Remove:
+    - -fkeep-inline-functions
+    - -fkeep-static-functions
