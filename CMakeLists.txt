@@ -4,6 +4,7 @@ foreach(policy CMP0137 CMP0138 CMP0174)
         cmake_policy(SET ${policy} NEW)
     endif()
 endforeach()
+include(cmake/toolchain.cmake)
 project(c-programming C)
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
@@ -67,20 +68,25 @@ function(add_program path)
         endif()
     endforeach()
 
+    get_filename_component(dir "${path}" DIRECTORY)
+    get_filename_component(name "${path}" NAME_WLE)
+    set(reason "")
     if(DEFINED ARG_DIALECT AND NOT ARG_DIALECT IN_LIST C_DIALECTS)
-        report("source skipped" "${path}, needs the ${ARG_DIALECT} dialect")
-        return()
+        set(reason "needs the ${ARG_DIALECT} dialect")
     endif()
     foreach(condition IN LISTS ARG_WHEN)
         set(met "$CACHE{${condition}}")
-        if(NOT met)
-            report("source skipped" "${path}, needs ${condition}")
-            return()
+        if(reason STREQUAL "" AND NOT met)
+            set(reason "needs ${condition}")
         endif()
     endforeach()
+    if(NOT reason STREQUAL "")
+        report("source skipped" "${path}, ${reason}")
+        # build.cmake reads these to explain a TARGET that this build lacks.
+        set_property(GLOBAL APPEND PROPERTY SKIPPED_PROGRAMS "${dir}/${name}: ${reason}")
+        return()
+    endif()
 
-    get_filename_component(dir "${path}" DIRECTORY)
-    get_filename_component(name "${path}" NAME_WLE)
     add_executable(${dir}_${name} "${path}")
     set_target_properties(${dir}_${name} PROPERTIES
         OUTPUT_NAME ${name}
@@ -97,6 +103,20 @@ function(add_program path)
     endif()
     target_compile_options(${dir}_${name} PRIVATE $<$<CONFIG:Debug,Sanitize>:${GPROF_FLAGS}>)
     target_link_options(${dir}_${name} PRIVATE $<$<CONFIG:Debug,Sanitize>:${GPROF_FLAGS}>)
+    if(TARGET sanitize_unsupported)
+        add_dependencies(${dir}_${name} sanitize_unsupported)
+    endif()
+    if(SANITIZER_RUNTIMES)
+        set(copy_runtimes
+            "${CMAKE_COMMAND}" -E copy_if_different ${SANITIZER_RUNTIMES}
+            "$<TARGET_FILE_DIR:${dir}_${name}>"
+        )
+        add_custom_command(TARGET ${dir}_${name} POST_BUILD
+            COMMAND "$<$<CONFIG:Sanitize>:${copy_runtimes}>"
+            COMMAND_EXPAND_LISTS
+            VERBATIM
+        )
+    endif()
     if(CAN_RUN_PROGRAMS AND NOT ARG_NO_TEST)
         add_test(NAME ${dir}_${name} COMMAND ${dir}_${name})
     endif()
@@ -112,4 +132,6 @@ add_program(glibc/heap_fragmentation.c WHEN HAVE_GLIBC)
 add_program(gcc/statement_expression.c DIALECT gnu)
 add_program(gcc/likely.c DIALECT gnu WHEN HAVE_CLOCK_GETTIME)
 
+get_property(skipped_programs GLOBAL PROPERTY SKIPPED_PROGRAMS)
+set(SKIPPED_PROGRAMS "${skipped_programs}" CACHE INTERNAL "")
 flush_report()

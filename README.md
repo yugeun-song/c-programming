@@ -7,10 +7,11 @@ C study sources on memory layout, type behavior, portability, and optimization t
 CMake presets cover the same OS and architecture matrix as `assembly-language`: Linux, FreeBSD, OpenBSD, NetBSD, macOS (`aarch64`), and Windows (`x86_64`) across `x86_64`, `aarch64`, `riscv64`, and `riscv32`, using GCC or GNU-driver Clang (`clang`) with `Ninja Multi-Config`.
 
 - Linux cross presets (`aarch64`, `riscv64`, `riscv32`) use GCC cross toolchains or Clang + `lld` against the matching sysroot under `/usr/<triple>` (overridable with `SYSROOT=<dir>`).
-- Windows builds use GNU-driver `clang` against UCRT; macOS builds use `clang` against `libSystem`.
-- `./build.sh -h` (`./build.ps1 -h` on Windows) lists which presets the current host can build and what the remaining presets lack.
+- Windows builds use GNU-driver `clang` and `lld-link` against the MSVC C runtime and UCRT, never `cl.exe` or `link.exe`; macOS builds use `clang` against `libSystem`.
+- Every preset configures on every host, so a host builds for another architecture or OS once its toolchain can. For example, Windows builds `x86_64-linux-clang` with `SYSROOT=\\wsl.localhost\<distro>`, and Linux builds `x86_64-windows-clang` with `SYSROOT=<dir>` that holds the `VC/` and `Windows Kits/` of a Visual Studio install.
+- `./build.sh -h` (`./build.ps1 -h` on Windows) lists the presets whose tools the host has and what the others lack.
 
-Configure stops unless the compiler is GCC (with `-dumpfullversion` matching its macros) or GNU-driver Clang, unless the detected `<arch>-<os>-<compiler>` matches the preset name, and unless macOS/Windows targets use Clang. Presets clear `CFLAGS`, `LDFLAGS`, and `CMAKE_TOOLCHAIN_FILE` and neutralize `CCC_OVERRIDE_OPTIONS`.
+Before `project()`, `cmake/toolchain.cmake` builds a small program with the compiler, target, sysroot, and flags of the build. When that fails, the configure stops with the missing piece (compiler, C library headers, start files or libraries, linker, or on Windows the VC tools or the Windows SDK) and the compiler output, and the build script ends with `<preset> is not supported in this environment`. Configure also stops unless the compiler is GCC (with `-dumpfullversion` matching its macros) or GNU-driver Clang, unless the detected `<arch>-<os>-<compiler>` matches the preset name, and unless macOS/Windows targets use Clang. Presets clear `CFLAGS`, `LDFLAGS`, and `CMAKE_TOOLCHAIN_FILE` and neutralize `CCC_OVERRIDE_OPTIONS`.
 
 ## Layout
 
@@ -30,7 +31,7 @@ Topic directories appear with their first program; nothing is globbed.
 | `CMakeLists.txt` | build configs, tests, and the explicit program list |
 | `CMakePresets.json` | configure presets per `<arch>-<os>-<compiler>` |
 | `build.cmake`, `build.sh`, `build.ps1` | cross-platform build driver (shared with `assembly-language` and `memory-page-commit-test`) |
-| `cmake/{platform,flags,presets}.cmake` | target probes, flag probing, and preset discovery |
+| `cmake/{platform,flags,presets,toolchain}.cmake` | target probes, flag probing, preset discovery, and the toolchain check |
 | `scripts/` | `audit-binaries.py`, `check-asm.py`, `check-column-limit.py`, `target-info.py` |
 
 Built programs go to `bin/<arch>-<os>-<compiler>-<mode>/<dir>/` (with `.exe` and `.pdb` on Windows), and intermediates go to `build/<preset>/`.
@@ -40,23 +41,54 @@ Built programs go to `bin/<arch>-<os>-<compiler>-<mode>/<dir>/` (with `.exe` and
 All three entry points accept the same arguments from any working directory:
 
 ```bash
-./build.sh [command ...] [preset] [PROFILE=debug|release] [SANITIZE=<list>] [SYSROOT=<dir>]
-./build.ps1 [command ...] [preset] [PROFILE=debug|release] [SANITIZE=<list>] [SYSROOT=<dir>]
-cmake -P build.cmake -- [command ...] [preset] [PROFILE=debug|release] [SANITIZE=<list>] [SYSROOT=<dir>]
+./build.sh [command ...] [preset] [VARIABLE=value ...]
+./build.ps1 [command ...] [preset] [VARIABLE=value ...]
+cmake -P build.cmake -- [command ...] [preset] [VARIABLE=value ...]
 
-# Example: cross-build for aarch64 and run under QEMU user mode
-./build.sh release aarch64-linux-gcc
-qemu-aarch64 -cpu max -L /usr/aarch64-linux-gnu ./bin/aarch64-linux-gcc-release/std/hello_world
+# Example: cross-build for aarch64 and run it under QEMU user mode
+./build.sh run aarch64-linux-gcc TARGET=std/hello_world PROFILE=release
+
+# Example: on Windows, build and test the default Linux preset in WSL
+./build.ps1 check WSL
 ```
 
-No command means `all`; no preset means the host default (`<arch>-linux-gcc` on Linux, `x86_64-windows-clang` on Windows). Commands run in the order given, and each ends with a `=>` summary line. Visual Studio 2022+ opens the root directly via **Open a local folder** with the `x86_64-windows-clang` preset.
+No command means `all`; no preset means the host default (`<arch>-linux-gcc` on Linux, `x86_64-windows-clang` on Windows). Commands run in the order given, and each ends with a `=>` summary line.
+
+### Variables
+
+A variable that the command line omits keeps the value of the preset, else the default below, else the choice of the toolchain. Each configure passes every value, so omitting a variable later returns it to that value. `-h` prints the full list.
+
+| Variable | Sets | Default |
+|---|---|---|
+| `PROFILE=debug\|sanitize\|release` | mode of `all`, `run`, `debugger`, `index`, `unused`, `tidy`, `clangd-check`, `disasm` | `debug` |
+| `SANITIZE=<list>` | sanitizers of the sanitize mode | `address,undefined` |
+| `CC=<name\|path>`, `TRIPLE=<triple>` | C compiler, clang target triple | the preset's |
+| `SYSROOT=<dir>` | target sysroot; on Windows the root of `VC/` and `Windows Kits/` | the preset's, or the `SYSROOT` environment variable |
+| `LD=<name\|path>` | linker for `-fuse-ld` | the preset's |
+| `CFLAGS=<flags>`, `LDFLAGS=<flags>` | flags after those of the preset | none |
+| `LTO=on\|off` | link-time optimization in release | `on` |
+| `CRT=dynamic\|static` | Windows C runtime | `dynamic` |
+| `VCTOOLS=<dir>`, `WINSDK=<dir>` | Windows VC tools and Windows SDK; exclusive with `SYSROOT` | found by clang |
+| `VCTOOLS_VERSION=<ver>`, `WINSDK_VERSION=<ver>` | versions under `SYSROOT` or the SDK | newest |
+| `TARGET=<dir>/<name>` | the one program of the build commands, `check`, `run`, `debugger` | every program |
+| `ARGS=<arguments>`, `DEBUGGER=<name\|path>` | program arguments and debugger of `run` and `debugger` | none; `gdb`, `lldb` on macOS, Visual Studio on Windows |
+| `JOBS=<n>` | parallel build jobs and parallel tests of `check` | Ninja's default |
+| `WSL[=<distro>]`, `WSL_DIR=<dir>` | Windows only: run in WSL on a copy of the sources | off; `~/.cache/<repo>` |
+
+### WSL
+
+On Windows, `WSL` copies the files that git tracks or does not ignore into `WSL_DIR` inside the distribution through a pipe, never through `/mnt/c`, and runs the same command there with the default preset of the distribution. The copy keeps its `build/` and `bin/`, so builds stay incremental, and deleted files leave the copy. The script refuses a nonempty `WSL_DIR` that another checkout did not fill. `format`, `index`, `compdb`, and `clean-index` write files for the Windows checkout, so they do not run in WSL.
+
+### Visual Studio
+
+Visual Studio 2022+ opens the root with **Open a local folder**. Every configure preset appears for every target system, **Local Machine** and WSL or SSH alike, with **Debug**, **Sanitize**, and **Release** build and test presets. The Windows preset sources no MSVC environment and uses IntelliSense mode `windows-clang-x64`. Remote targets copy the sources without `build/` and `bin/` and keep both on the remote side. A Windows sanitize program finds the AddressSanitizer runtime next to itself, because the build copies `clang_rt.asan_dynamic-x86_64.dll` there.
 
 ### Build types
 
 Baseline dialect is GNU11 (`-std=gnu11`), matching the Linux kernel. `cmake/flags.cmake` probes every compile flag under `-Werror` and link flag under `-Wl,--fatal-warnings`, dropping unsupported ones with a configure report. Every mode gets `-Wall -Wextra -pedantic -Wshadow -Wno-unused-parameter -Wformat -Werror=format-security`.
 
 - **Debug**: literal, debuggable machine code — `-O0 -ggdb3 -fdebug-macro -fno-builtin -fno-inline -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -fno-optimize-sibling-calls -fasynchronous-unwind-tables -fno-eliminate-unused-debug-types -fkeep-inline-functions -fkeep-static-functions -fkeep-persistent-storage-variables -grecord-gcc-switches -ffp-contract=off -mno-relax -fno-pie -pg`, with default hardening disabled (`-fno-stack-protector -fno-stack-clash-protection -fcf-protection=none -mbranch-protection=none -fno-ret-protector -U_FORTIFY_SOURCE`), linked `-no-pie -rdynamic -Wl,--build-id`.
-- **Sanitize**: Debug plus `-fsanitize=<SANITIZE> -fno-sanitize-recover=all` (`address,undefined` by default). Toolchains that cannot link the sanitizer runtime skip Sanitize with a note.
+- **Sanitize**: Debug plus `-fsanitize=<SANITIZE> -fno-sanitize-recover=all` (`address,undefined` by default). When the toolchain cannot link the sanitizer runtime, `all` and `check` skip Sanitize with a note, while the `sanitize` command, `PROFILE=sanitize`, and a Sanitize build preset stop with that reason.
 - **Release**: distribution-grade build — `-O2 -g -fexceptions -fasynchronous-unwind-tables -fstack-protector-strong -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -fcf-protection=full -mbranch-protection=standard -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -DNDEBUG -fPIE`, linked `-pie -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -Wl,-z,pack-relative-relocs -Wl,--as-needed -Wl,--build-id`, with LTO (`-flto=auto -fno-fat-lto-objects` on GCC, `-flto=thin` on Clang; pass `-DENABLE_LTO=OFF` to disable).
 
 Note that `-pg` in Debug and Sanitize writes `gmon.out` into the current working directory and adds prologue instrumentation; no flag stops GCC strength-reduction (`x / 3`, `x * 5`) or constant folding at `-O0`. `OPTIMIZED` in `CMakeLists.txt` adds `-O2` to one source in every config (`memory/strict_pointer.c` needs `-O2` for its `restrict` violation to appear).
@@ -67,6 +99,7 @@ Note that `-pg` in Debug and Sanitize writes `gmon.out` into the current working
 |---|---|
 | `all` | `debug` and `sanitize`, or `release` with `PROFILE=release` |
 | `debug`, `sanitize`, `release` | configure `build/<preset>/` and build that mode into `bin/<preset>-<mode>/` |
+| `run`, `debugger` | build `TARGET` in the `PROFILE` mode, then run it (under QEMU for another Linux architecture) or start `DEBUGGER` on it |
 | `check` | build every linkable mode and run `ctest` (cross-arch Linux builds run under `qemu-<arch> -cpu max -L <sysroot>`) |
 | `audit` | verify built ELF binaries against `programs.json` (`scripts/audit-binaries.py`) |
 | `info` | print target triple, probed flags, libc, and detected ISA macros (`scripts/target-info.py`) |
@@ -84,7 +117,7 @@ Note that `-pg` in Debug and Sanitize writes `gmon.out` into the current working
 
 ## Verification
 
-- `./build.sh check` builds Debug, Sanitize, and Release and runs `ctest` over all deterministic programs (`memory/struct_padding`, `std/hello_world`, `type/format_string`, `glibc/heap_fragmentation`, `gcc/statement_expression`, `gcc/likely`) with `ASAN_OPTIONS=detect_leaks=1` and `UBSAN_OPTIONS=print_stacktrace=1`. Deliberate UB/infinite-loop demos (`memory/strict_pointer`, `tricks/comma_operator`) carry `NO_TEST`.
+- `./build.sh check` builds Debug, Sanitize, and Release and runs `ctest` over all deterministic programs (`memory/struct_padding`, `std/hello_world`, `type/format_string`, `glibc/heap_fragmentation`, `gcc/statement_expression`, `gcc/likely`) with `UBSAN_OPTIONS=print_stacktrace=1`, and with `ASAN_OPTIONS=detect_leaks=1` except on Windows, which has no LeakSanitizer. Deliberate UB/infinite-loop demos (`memory/strict_pointer`, `tricks/comma_operator`) carry `NO_TEST`.
 - `./build.sh audit` checks every built ELF binary's architecture, compiler signature, PIE/no-PIE, `GNU_STACK`, `-pg`, ASan, RELRO, and CET notes against the build's `programs.json`.
 - `./build.sh format-check check-column-limit check-asm check-agents tidy clangd-check unused` verifies style and static diagnostics.
 
