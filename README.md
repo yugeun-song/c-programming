@@ -9,9 +9,9 @@ CMake presets cover the same OS and architecture matrix as `assembly-language`: 
 - Linux cross presets (`aarch64`, `riscv64`, `riscv32`) use GCC cross toolchains or Clang + `lld` against the matching sysroot under `/usr/<triple>` (overridable with `SYSROOT=<dir>`).
 - Windows builds use GNU-driver `clang` and `lld-link` against the MSVC C runtime and UCRT, never `cl.exe` or `link.exe`; macOS builds use `clang` against `libSystem`.
 - Every preset configures on every host, so a host builds for another architecture or OS once its toolchain can. For example, Windows builds `x86_64-linux-clang` with `SYSROOT=\\wsl.localhost\<distro>`, and Linux builds `x86_64-windows-clang` with `SYSROOT=<dir>` that holds the `VC/` and `Windows Kits/` of a Visual Studio install.
-- `./build.sh -h` (`./build.ps1 -h` on Windows) lists the presets whose tools the host has and what the others lack.
+- `./build.sh -h` (`./build.ps1 -h` on Windows) lists the presets whose tools the host has and what the others lack. `./build.sh doctor [preset]` checks each tool, the C library, the runner, and the debugger of a preset (of every preset without one), and names the install command of the host's package manager (`pacman`, `apt-get`, `dnf`, `zypper`, `apk`, or `pkg`) for each missing one.
 
-Before `project()`, `cmake/toolchain.cmake` builds a small program with the compiler, target, sysroot, and flags of the build. When that fails, the configure stops with the missing piece (compiler, C library headers, start files or libraries, linker, or on Windows the VC tools or the Windows SDK) and the compiler output, and the build script ends with `<preset> is not supported in this environment`. Configure also stops unless the compiler is GCC (with `-dumpfullversion` matching its macros) or GNU-driver Clang, unless the detected `<arch>-<os>-<compiler>` matches the preset name, and unless macOS/Windows targets use Clang. Presets clear `CFLAGS`, `LDFLAGS`, and `CMAKE_TOOLCHAIN_FILE` and neutralize `CCC_OVERRIDE_OPTIONS`.
+Before `project()`, `cmake/toolchain.cmake` builds a small program with the compiler, target, sysroot, and flags of the build. When that fails, the configure stops with the missing piece (compiler, C library headers, start files or libraries, linker, or on Windows the VC tools or the Windows SDK) and the compiler output, and the build script ends with `error: <preset> is not supported here: <what it lacks>`. Configure also stops unless the compiler is GCC (with `-dumpfullversion` matching its macros) or GNU-driver Clang, unless the detected `<arch>-<os>-<compiler>` matches the preset name, and unless macOS/Windows targets use Clang. Presets clear `CFLAGS`, `LDFLAGS`, and `CMAKE_TOOLCHAIN_FILE` and neutralize `CCC_OVERRIDE_OPTIONS`.
 
 ## Layout
 
@@ -32,6 +32,8 @@ Topic directories appear with their first program; nothing is globbed.
 | `CMakePresets.json` | configure presets per `<arch>-<os>-<compiler>` |
 | `build.cmake`, `build.sh`, `build.ps1` | cross-platform build driver (shared with `assembly-language` and `memory-page-commit-test`) |
 | `cmake/{platform,flags,presets,toolchain}.cmake` | target probes, flag probing, preset discovery, and the toolchain check |
+| `cmake/{runner,diagnose,doctor,container}.cmake` | how programs run and get debugged, failure causes, the `doctor` command, and `CONTAINER` |
+| `containers/` | `debian`, `fedora`, and `alpine` Containerfiles for `CONTAINER` |
 | `scripts/` | `audit-binaries.py`, `check-asm.py`, `check-column-limit.py`, `target-info.py` |
 
 Built programs go to `bin/<arch>-<os>-<compiler>-<mode>/<dir>/` (with `.exe` and `.pdb` on Windows), and intermediates go to `build/<preset>/`.
@@ -50,6 +52,9 @@ cmake -P build.cmake -- [command ...] [preset] [VARIABLE=value ...]
 
 # Example: on Windows, build and test the default Linux preset in WSL
 ./build.ps1 check WSL
+
+# Example: on Linux, build and test the default preset in an Alpine (musl) container
+./build.sh check CONTAINER=alpine
 ```
 
 No command means `all`; no preset means the host default (`<arch>-linux-gcc` on Linux, `x86_64-windows-clang` on Windows). Commands run in the order given, and each ends with a `=>` summary line.
@@ -74,10 +79,19 @@ A variable that the command line omits keeps the value of the preset, else the d
 | `ARGS=<arguments>`, `DEBUGGER=<name\|path>` | program arguments and debugger of `run` and `debugger` | none; `gdb`, `lldb` on macOS, Visual Studio on Windows |
 | `JOBS=<n>` | parallel build jobs and parallel tests of `check` | Ninja's default |
 | `WSL[=<distro>]`, `WSL_DIR=<dir>` | Windows only: run in WSL on a copy of the sources | off; `~/.cache/<repo>` |
+| `CONTAINER[=<image>]`, `CONTAINER_ARCH=<arch>` | Linux only: run in a container on a copy of the sources | off; `debian`, the host's architecture |
 
 ### WSL
 
 On Windows, `WSL` copies the files that git tracks or does not ignore into `WSL_DIR` inside the distribution through a pipe, never through `/mnt/c`, and runs the same command there with the default preset of the distribution. The copy keeps its `build/` and `bin/`, so builds stay incremental, and deleted files leave the copy. The script refuses a nonempty `WSL_DIR` that another checkout did not fill. `format`, `index`, `compdb`, and `clean-index` write files for the Windows checkout, so they do not run in WSL. `./build.ps1 -h WSL[=<distro>]` prints this from inside the distribution: where the copy and its programs are (with the `\\wsl.localhost\` path for Windows), what the distribution needs, examples, and the presets that its tools build.
+
+### Containers
+
+On Linux, `CONTAINER` copies the same files as `WSL` into `${XDG_CACHE_HOME:-~/.cache}/<repo>/container/<image>-<arch>/` on the host, starts a rootless podman container (docker when podman is missing) with `--rm`, no network, and only that directory mounted at the same path, and runs the same command there with the default preset of the container. The copy keeps its `build/` and `bin/`, so builds stay incremental and the programs stay visible on the host. `CONTAINER=debian`, `fedora`, or `alpine` builds the image of `containers/<name>.Containerfile` on first use, tagged `localhost/c-programming-<name>:<arch>-<hash of the file>`, so an edited Containerfile builds a new image; any other image reference, such as `docker.io/library/ubuntu:24.04`, needs cmake, ninja, and a compiler. `CONTAINER_ARCH=aarch64` or `riscv64` runs a container of that architecture through the qemu-user binfmt of the host. Images and containers carry the label `c-programming.managed=true`. `format`, `index`, `compdb`, and `clean-index` do not run there, as in WSL. `./build.sh -h CONTAINER[=<image>]` prints the page from inside the container.
+
+### Failures
+
+An error in an argument, a variable, a preset, or the environment ends with one `error:` line that names the cause (CMake before 3.29 adds its call stack, because it cannot exit a script otherwise). A failed configure or build keeps its full output and ends with a `=> cause:` block of its first error lines (compiler and linker errors with file and line, missing headers and libraries, CMake errors). When `run` or a test of `check` dies by a signal, the script names the signal and its number, or the exit status, then runs the program again under a debugger in batch mode and prints the backtrace: `gdb -batch` (or `lldb --batch`) natively, and `qemu-<arch> -g` with gdb-multiarch, a gdb that knows the architecture, or `<arch>-linux-gnu-gdb` for another architecture. Without a debugger, it prints the command that would print the backtrace. `check` names each failed test and how it ended. Sanitize programs find `llvm-symbolizer`, also next to the compiler, through `ASAN_SYMBOLIZER_PATH` and `UBSAN_SYMBOLIZER_PATH`. No core dump is collected.
 
 ### Visual Studio
 
@@ -99,7 +113,7 @@ Note that `-pg` in Debug and Sanitize writes `gmon.out` into the current working
 |---|---|
 | `all` | `debug` and `sanitize`, or `release` with `PROFILE=release` |
 | `debug`, `sanitize`, `release` | configure `build/<preset>/` and build that mode into `bin/<preset>-<mode>/` |
-| `run`, `debugger` | build `TARGET` in the `PROFILE` mode, then run it (under QEMU for another Linux architecture) or start `DEBUGGER` on it |
+| `run`, `debugger` | build `TARGET` in the `PROFILE` mode, then run it (under QEMU for another Linux architecture) or start `DEBUGGER` on it (attached to `qemu-<arch> -g` for another Linux architecture) |
 | `check` | build every linkable mode and run `ctest` (cross-arch Linux builds run under `qemu-<arch> -cpu max -L <sysroot>`) |
 | `audit` | verify built ELF binaries against `programs.json` (`scripts/audit-binaries.py`) |
 | `info` | print target triple, probed flags, libc, and detected ISA macros (`scripts/target-info.py`) |
@@ -113,6 +127,7 @@ Note that `-pg` in Debug and Sanitize writes `gmon.out` into the current working
 | `check-agents` | verify `AGENTS.md`, `CLAUDE.md`, and `GEMINI.md` are identical regular files |
 | `unused` | unused diagnostics (Clang) and unused functions (Cppcheck) |
 | `tidy`, `clangd-check` | run `clang-tidy` or `clangd --check` with the `PROFILE` flags |
+| `doctor` | what the host has and lacks to build, run, and debug a preset, with install commands; fails when the named or default preset cannot build |
 | `list`, `help` (`-h`) | list programs or print help and host preset availability |
 
 ## Verification
