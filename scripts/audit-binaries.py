@@ -61,23 +61,34 @@ def audit(tool, path, arch, cc, mode, facts, sanitizers):
     notes = readelf(tool, '-n', path)
     comment = readelf(tool, '--string-dump=.comment', path)
 
-    machine, elf_class = MACHINES.get(arch, (None, None))
-    if machine and machine not in header:
-        errors.append(f'machine is not {machine}')
-    if elf_class and elf_class not in header:
-        errors.append(f'class is not {elf_class}')
+    if arch not in MACHINES:
+        known = ', '.join(sorted(MACHINES))
+        errors.append(f'unsupported architecture {arch!r} (known: {known})')
+    else:
+        machine, elf_class = MACHINES[arch]
+        if machine not in header:
+            errors.append(f'machine is not {machine}')
+        if elf_class not in header:
+            errors.append(f'class is not {elf_class}')
     compiled_c = facts.get('c', True)
-    signature = {'gcc': 'GCC: ', 'clang': 'clang version'}.get(cc)
-    if compiled_c and signature and signature not in comment:
+    signatures = {'gcc': 'GCC: ', 'clang': 'clang version'}
+    if cc not in signatures:
+        known = ', '.join(sorted(signatures))
+        errors.append(f'unsupported compiler family {cc!r} (known: {known})')
+    elif compiled_c and signatures[cc] not in comment:
         errors.append(f'.comment has no {cc} signature')
 
     static = facts.get('static', False)
     hosted = facts.get('hosted', True)
     if not static:
-        if mode == 'release' and 'DYN' not in header:
-            errors.append('release program is not position independent (-pie)')
-        if mode != 'release' and 'EXEC' not in header:
-            errors.append(f'{mode} program is position independent; expected -no-pie')
+        if mode == 'release':
+            if 'DYN' not in header:
+                errors.append('release program is not position independent (-pie)')
+        elif mode in ('debug', 'sanitize'):
+            if 'EXEC' not in header:
+                errors.append(f'{mode} program is position independent; expected -no-pie')
+        else:
+            errors.append(f'unhandled build mode {mode!r} (known: {", ".join(MODES)})')
     if hosted and not static:
         if 'INTERP' not in segments:
             errors.append('no PT_INTERP dynamic loader')
