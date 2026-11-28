@@ -21,15 +21,11 @@ list(SORT container_files)
 set(CONTAINER_NAMES ${container_files})
 list(JOIN CONTAINER_NAMES ", " CONTAINER_NAMES_TEXT)
 
-# Images and containers carry the name of the project of CMakeLists.txt, which every checkout
-# of the project shares, so checkouts share the images.
-file(STRINGS "${ROOT_DIR}/CMakeLists.txt" project_line REGEX "^project\\(" LIMIT_COUNT 1)
-string(REGEX REPLACE "^project\\(([A-Za-z0-9_.+-]+).*$" "\\1" CONTAINER_PROJECT "${project_line}")
-if(CONTAINER_PROJECT STREQUAL "")
-    set(CONTAINER_PROJECT "${ROOT_NAME}")
-endif()
-string(TOLOWER "${CONTAINER_PROJECT}" CONTAINER_PROJECT)
-set(CONTAINER_LABEL "${CONTAINER_PROJECT}.managed=true")
+# The projects that share this build script share its Containerfiles too. Their images take
+# this name instead of a project's, and a tag that holds the hash of the Containerfile, so every
+# project and checkout reuses one image per Containerfile.
+set(CONTAINER_IMAGE_NAME build-cmake)
+set(CONTAINER_LABEL "${CONTAINER_IMAGE_NAME}.managed=true")
 
 # Sets <out> to the path of podman, else of docker, else to "".
 function(container_engine out)
@@ -65,15 +61,15 @@ needs     cmake, ninja and the compiler of the preset in the image; gdb for the 
           containers/<name>.Containerfile have them, and a change to that file builds the
           image again. CONTAINER_ARCH=<arch> runs a container of another architecture through
           the qemu-user binfmt of the host.
-images    localhost/@CONTAINER_PROJECT@-<name>:<arch>-<hash>, labeled @CONTAINER_LABEL@;
+images    localhost/@CONTAINER_IMAGE_NAME@-<name>:<arch>-<hash>, labeled @CONTAINER_LABEL@;
           '@CONTAINER_ENGINE@ images --filter label=@CONTAINER_LABEL@' lists them
 
 examples
   @BUILD_SCRIPT@ check
                 every mode of the default preset, then its tests
-  @BUILD_SCRIPT@ run TARGET=std/hello_world
+  @BUILD_SCRIPT@ run TARGET=@EXAMPLE_TARGET@
                 build one program and run it
-  @BUILD_SCRIPT@ debugger TARGET=std/hello_world
+  @BUILD_SCRIPT@ debugger TARGET=@EXAMPLE_TARGET@
                 start gdb on that program in this terminal
   @BUILD_SCRIPT@ doctor
                 what this image lacks for each preset, and how to install it
@@ -109,7 +105,7 @@ function(container_image out engine name arch platform)
     set(containerfile "${CONTAINER_FILES_DIR}/${name}.Containerfile")
     file(SHA256 "${containerfile}" hash)
     string(SUBSTRING "${hash}" 0 12 hash)
-    set(image "localhost/${CONTAINER_PROJECT}-${name}:${arch}-${hash}")
+    set(image "localhost/${CONTAINER_IMAGE_NAME}-${name}:${arch}-${hash}")
     execute_process(
         COMMAND "${engine}" image inspect "${image}"
         OUTPUT_QUIET

@@ -246,6 +246,28 @@ if(host_os STREQUAL "Linux" AND NOT DEFINED CONTAINER_ORIGIN)
     endif()
 endif()
 
+# The <dir>/<name> of every add_program() line in CMakeLists.txt.
+function(program_names out)
+    file(STRINGS "${ROOT_DIR}/CMakeLists.txt" entries REGEX "^add_program\\(")
+    set(names "")
+    foreach(entry IN LISTS entries)
+        if(entry MATCHES " NAME ([^ )]+)")
+            list(APPEND names "${CMAKE_MATCH_1}")
+        else()
+            string(REGEX REPLACE "^add_program\\(([^ )]+)\\.[cS][ )].*$" "\\1" name "${entry}")
+            list(APPEND names "${name}")
+        endif()
+    endforeach()
+    set(${out} "${names}" PARENT_SCOPE)
+endfunction()
+
+# The program that the examples of the help pages name: the first one of this project.
+program_names(example_programs)
+set(EXAMPLE_TARGET "<dir>/<name>")
+if(example_programs)
+    list(GET example_programs 0 EXAMPLE_TARGET)
+endif()
+
 # The help page of a run in WSL: the copy, and the presets as this distribution sees them.
 if(DEFINED WSL_ORIGIN)
     set(wsl_distro "$ENV{WSL_DISTRO_NAME}")
@@ -268,9 +290,9 @@ needs     cmake, ninja and the compiler of the preset in this distribution; gdb 
 examples
   @BUILD_SCRIPT@ check
                 every mode of the default preset, then its tests
-  @BUILD_SCRIPT@ run TARGET=std/hello_world
+  @BUILD_SCRIPT@ run TARGET=@EXAMPLE_TARGET@
                 build one program and run it
-  @BUILD_SCRIPT@ debugger TARGET=std/hello_world
+  @BUILD_SCRIPT@ debugger TARGET=@EXAMPLE_TARGET@
                 start gdb on that program in this terminal
   @BUILD_SCRIPT@ check aarch64-linux-gcc
                 a cross build, tested under qemu-aarch64
@@ -307,21 +329,6 @@ function(count_text out count singular plural)
     else()
         set(${out} "${count} ${plural}" PARENT_SCOPE)
     endif()
-endfunction()
-
-# The <dir>/<name> of every add_program() line in CMakeLists.txt.
-function(program_names out)
-    file(STRINGS "${ROOT_DIR}/CMakeLists.txt" entries REGEX "^add_program\\(")
-    set(names "")
-    foreach(entry IN LISTS entries)
-        if(entry MATCHES " NAME ([^ )]+)")
-            list(APPEND names "${CMAKE_MATCH_1}")
-        else()
-            string(REGEX REPLACE "^add_program\\(([^ )]+)\\.[cS][ )].*$" "\\1" name "${entry}")
-            list(APPEND names "${name}")
-        endif()
-    endforeach()
-    set(${out} "${names}" PARENT_SCOPE)
 endfunction()
 
 # The files of this checkout that a copy needs: tracked files and untracked ones that git does
