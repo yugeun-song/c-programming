@@ -130,7 +130,7 @@ add_program(tricks/comma_operator.c NO_TEST)
 add_program(type/format_string.c)
 add_program(glibc/heap_fragmentation.c WHEN HAVE_GLIBC)
 add_program(gcc/statement_expression.c DIALECT gnu)
-add_program(gcc/likely.c DIALECT gnu WHEN HAVE_CLOCK_GETTIME)
+add_program(gcc/likely.c DIALECT gnu)
 
 get_property(skipped_programs GLOBAL PROPERTY SKIPPED_PROGRAMS)
 set(SKIPPED_PROGRAMS "${skipped_programs}" CACHE INTERNAL "")
