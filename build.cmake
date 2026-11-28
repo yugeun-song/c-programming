@@ -157,7 +157,7 @@ commands:
   tidy          clang-tidy over every source with the PROFILE flags
   clangd-check  clangd parses every source and header and prints its errors
   list          print every program
-  -h, --help    print this help
+  -h, --help    print this help; with WSL, the page about the runs in a WSL distribution
 
 variables (an unset variable keeps the value of the preset, else the default in parentheses,
 else the choice of the toolchain):
@@ -195,6 +195,60 @@ With WSL, these directories are in the copy, and the default preset is that of t
 Commands run in the order given. Commands, presets and variable names are case-insensitive;
 values keep their case, except those of PROFILE, LTO and CRT.]=])
 string(CONFIGURE "${usage}" usage @ONLY)
+# On a windows host with WSL, the help names the page about the runs in WSL.
+if(host_os STREQUAL "Windows" AND NOT DEFINED WSL_ORIGIN)
+    find_program(help_wsl_tool wsl NO_CACHE)
+    if(help_wsl_tool)
+        string(APPEND usage
+            "\n\nWSL is installed: '${BUILD_SCRIPT} -h WSL[=<distro>]' explains how the commands "
+            "run in a WSL\ndistribution and lists the presets that the tools there build."
+        )
+    endif()
+endif()
+
+# The help page of a run in WSL: the copy, and the presets as this distribution sees them.
+if(DEFINED WSL_ORIGIN)
+    set(wsl_distro "$ENV{WSL_DISTRO_NAME}")
+    get_filename_component(origin_name "${WSL_ORIGIN}" NAME)
+    string(REPLACE "/" "\\" windows_copy "${ROOT_DIR}")
+    set(windows_copy "\\\\wsl.localhost\\${wsl_distro}${windows_copy}")
+    set(wsl_usage [=[
+WSL: the commands of @WSL_ORIGIN@ run in the distribution @wsl_distro@
+
+Each run copies the files that git tracks or does not ignore into @ROOT_DIR@
+through a pipe, never through /mnt/c, and runs the same command there, with the default preset
+of this distribution. The copy keeps build/ and bin/, so builds stay incremental, and a file
+deleted on Windows leaves the copy too. WSL_DIR=<dir> puts the copy elsewhere.
+
+programs  @ROOT_DIR@/bin/<preset>-<mode>/
+          @windows_copy@\bin\<preset>-<mode>\ from Windows
+needs     cmake, ninja and the compiler of the preset in this distribution; gdb for the
+          debugger command; qemu-<arch> for check and run of another architecture
+
+examples
+  @BUILD_SCRIPT@ check
+                every mode of the default preset, then its tests
+  @BUILD_SCRIPT@ run TARGET=std/hello_world
+                build one program and run it
+  @BUILD_SCRIPT@ debugger TARGET=std/hello_world
+                start gdb on that program in this terminal
+  @BUILD_SCRIPT@ check aarch64-linux-gcc
+                a cross build, tested under qemu-aarch64
+  @BUILD_SCRIPT@ debug x86_64-windows-clang SYSROOT=<dir>
+                a windows build, where <dir> holds VC and "Windows Kits", such as links to
+                "/mnt/c/Program Files/Microsoft Visual Studio/<version>/<edition>/VC" and
+                "/mnt/c/Program Files (x86)/Windows Kits"; only the headers and libraries
+                come from /mnt/c
+
+Visual Studio: pick the target system 'WSL: @wsl_distro@'. It keeps its own copy in
+~/.vs/@origin_name@ and debugs through gdb's MI interpreter, so a gdb init file that fails
+under MI (gdb --interpreter=mi shows it) stops every debug session.
+
+@PRESETS_HELP@
+
+A preset that is not supported here needs what its line names, in this distribution.]=])
+    string(CONFIGURE "${wsl_usage}" wsl_usage @ONLY)
+endif()
 
 function(say text)
     execute_process(COMMAND "${CMAKE_COMMAND}" -E echo "=> ${text}")
@@ -346,7 +400,7 @@ function(run_in_wsl)
     say("WSL: ${files_text} copied to ${remote_dir} in ${distro_text}")
     execute_process(
         COMMAND ${wsl} --cd "${remote_dir}" -e cmake "-DBUILD_SCRIPT=${BUILD_SCRIPT} ${wsl_word}"
-            -P build.cmake -- ${forward_args}
+            "-DWSL_ORIGIN=${ROOT_DIR}" -P build.cmake -- ${forward_args}
         RESULT_VARIABLE result
     )
     if(NOT result EQUAL 0)
@@ -371,20 +425,18 @@ endif()
 
 set(commands "")
 set(forward_args "")
+set(help_requested FALSE)
 if(first LESS CMAKE_ARGC)
-    foreach(i RANGE ${first} ${last})
-        string(TOLOWER "${CMAKE_ARGV${i}}" word)
-        if(word STREQUAL "-h" OR word STREQUAL "--help" OR word STREQUAL "help")
-            echo_line("${usage}")
-            return()
-        endif()
-    endforeach()
     foreach(i RANGE ${first} ${last})
         set(arg "${CMAKE_ARGV${i}}")
         string(TOLOWER "${arg}" word)
         set(key "")
         set(value "")
-        if(word STREQUAL "wsl")
+        if(word MATCHES "^(-h|--help|help)$")
+            set(help_requested TRUE)
+            list(APPEND forward_args "${arg}")
+            continue()
+        elseif(word STREQUAL "wsl")
             set(key WSL)
         elseif(arg MATCHES "^([A-Za-z_]+)=(.*)$")
             string(TOUPPER "${CMAKE_MATCH_1}" key)
@@ -410,6 +462,18 @@ if(first LESS CMAKE_ARGC)
             list(APPEND forward_args "${arg}")
         endif()
     endforeach()
+endif()
+# Help with WSL describes the distribution, so the copy there prints it: a run in WSL defines
+# WSL_ORIGIN, and its help is the WSL page.
+if(help_requested AND DEFINED arg_WSL)
+    run_in_wsl()
+    return()
+elseif(help_requested AND DEFINED WSL_ORIGIN)
+    echo_line("${wsl_usage}")
+    return()
+elseif(help_requested)
+    echo_line("${usage}")
+    return()
 endif()
 if(commands STREQUAL "")
     set(commands all)
