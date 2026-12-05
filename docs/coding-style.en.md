@@ -6990,6 +6990,7 @@ If a default behavior of clang-format conflicts with the rules of this document,
 - `ColumnLimit: 0`: Lines are broken by hand (sections [5.2](#52-line-length) and [5.3](#53-breaking-long-expressions)). clang-format keeps most hand-made line breaks and adjusts only indentation and alignment.
 - `BreakBeforeTernaryOperators: false`: Keep the `?` and `:` of a broken conditional expression at the end of the line (section [5.3](#53-breaking-long-expressions)).
 - `ContinuationIndentWidth: 0`: Start the second and third operands of a broken conditional expression in the same column as the condition, without extra indentation (section [5.3](#53-breaking-long-expressions)).
+- `BracedInitializerIndentWidth: 4`: Indent the elements of a nested brace initializer by one level (section [5.11](#511-brace-initialization)). Without this setting, `ContinuationIndentWidth: 0` leaves them unindented.
 - `BreakBeforeBraces: Custom` and `AfterFunction: true` in `BraceWrapping`: Put only the opening brace of a function body on a new line (sections [5.6](#56-function-braces) and [5.7](#57-control-statement-and-loop-braces)).
 - `InsertBraces: true`: Wrap the bodies of control statements and loops in braces (section [5.8](#58-mandatory-braces)).
 - `Empty: false`, `Inline: false`, and `Other: false` in `AllowShortFunctionsOnASingleLine`: Do not merge the body of a short function onto one line (section [5.6](#56-function-braces)).
@@ -7032,6 +7033,7 @@ IndentWidth: 4
 ColumnLimit: 0
 BreakBeforeTernaryOperators: false
 ContinuationIndentWidth: 0
+BracedInitializerIndentWidth: 4
 BreakBeforeBraces: Custom
 BraceWrapping:
     AfterFunction: true
