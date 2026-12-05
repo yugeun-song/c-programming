@@ -1549,8 +1549,9 @@ Break lines in the following forms.
 
 - When breaking inside parentheses, start the next line in the column right after the innermost parenthesis that is still open. That is, the first character of the next line sits in the same column as the character right after that parenthesis. This applies to function call arguments, function declaration parameters, and the conditions of `if` and `while`.
 - When breaking an expression outside parentheses after an operator, start the next line in the same column as the first operand of that expression.
-- By default, break an assignment inside the parentheses of the right-hand side, not after the assignment operator. Break right after the assignment operator only when the right-hand side is so long that breaking inside its parentheses leaves no room for the next line. In that case, indent the next line four spaces more than the first line of the statement.
-- Leave binary operators and commas at the end of the line.
+- When breaking a conditional expression, put the second and third operands each on a line of their own. Start both lines in the same column as the condition.
+- Do not break an assignment right after the assignment operator. Break it inside the parentheses of the right-hand side. If the right-hand side is so long that breaking inside its parentheses leaves no room for the next line, shorten it, for example by storing part of it in a separate variable or by choosing a shorter name.
+- Leave binary operators, commas, and the `?` and `:` of a conditional expression at the end of the line.
 
 Incorrect:
 
@@ -1586,6 +1587,17 @@ static size_t sum_section_bytes(size_t metadata_bytes, size_t thumbnail_bytes, s
                    + annotation_bytes + checksum_bytes;
 
     return total;
+}
+```
+
+```c
+static const char *describe_value_file(bool is_message_file)
+{
+    const char *description = (is_message_file)
+                                  ? "the stored message, readable only while access is enabled"
+                                  : "the switch that enables or disables access to the message";
+
+    return description;
 }
 ```
 
@@ -1629,7 +1641,18 @@ static int can_display(int width, int height, int format, int bits_per_pixel, in
 }
 ```
 
-Correct when the right-hand side is very long:
+```c
+static const char *describe_value_file(bool is_message_file)
+{
+    const char *description = (is_message_file) ?
+                              "the stored message, readable only while access is enabled" :
+                              "the switch that enables or disables access to the message";
+
+    return description;
+}
+```
+
+Incorrect when the right-hand side is very long:
 
 ```c
 unsigned long estimate_remaining_conversion_time_ms(unsigned long first_job, unsigned long last_job,
@@ -1642,6 +1665,22 @@ static unsigned long report_remaining_time(unsigned long first_job, unsigned lon
         estimate_remaining_conversion_time_ms(first_job, last_job, worker_count);
 
     return remaining_conversion_time_ms;
+}
+```
+
+Correct when the right-hand side is very long:
+
+```c
+unsigned long estimate_remaining_conversion_time_ms(unsigned long first_job, unsigned long last_job,
+                                                    size_t worker_count);
+
+static unsigned long report_remaining_time(unsigned long first_job, unsigned long last_job,
+                                           size_t worker_count)
+{
+    unsigned long remaining_ms = estimate_remaining_conversion_time_ms(first_job, last_job,
+                                                                       worker_count);
+
+    return remaining_ms;
 }
 ```
 
@@ -6949,6 +6988,8 @@ If a default behavior of clang-format conflicts with the rules of this document,
 
 - `BasedOnStyle: LLVM` and `IndentWidth: 4`: Start from the LLVM style and change the indentation to four spaces (section [5.1](#51-indentation)).
 - `ColumnLimit: 0`: Lines are broken by hand (sections [5.2](#52-line-length) and [5.3](#53-breaking-long-expressions)). clang-format keeps most hand-made line breaks and adjusts only indentation and alignment.
+- `BreakBeforeTernaryOperators: false`: Keep the `?` and `:` of a broken conditional expression at the end of the line (section [5.3](#53-breaking-long-expressions)).
+- `ContinuationIndentWidth: 0`: Start the second and third operands of a broken conditional expression in the same column as the condition, without extra indentation (section [5.3](#53-breaking-long-expressions)).
 - `BreakBeforeBraces: Custom` and `AfterFunction: true` in `BraceWrapping`: Put only the opening brace of a function body on a new line (sections [5.6](#56-function-braces) and [5.7](#57-control-statement-and-loop-braces)).
 - `InsertBraces: true`: Wrap the bodies of control statements and loops in braces (section [5.8](#58-mandatory-braces)).
 - `Empty: false`, `Inline: false`, and `Other: false` in `AllowShortFunctionsOnASingleLine`: Do not merge the body of a short function onto one line (section [5.6](#56-function-braces)).
@@ -6960,10 +7001,11 @@ If a default behavior of clang-format conflicts with the rules of this document,
 - `IncludeBlocks: Regroup` and `IncludeCategories`: Group includes by category and sort them (section [4.8](#48-include-order)). clang-format classifies the main header as category 0 and puts it first. A header with a dependency gets the same `Priority` as the other `<...>` headers and a larger `SortPriority`, which moves it to the end of that group. In that case, set the `Priority` of the `"..."` group larger than that `SortPriority`.
 - `InsertNewlineAtEOF: true`: Add a newline at the end of a file if it is missing (section [4.4](#44-final-newline)).
 
-With these settings, clang-format enforces the final newline (section [4.4](#44-final-newline)), whitespace characters in C sources (section [4.5](#45-whitespace-characters)), include order (section [4.8](#48-include-order)), indentation (section [5.1](#51-indentation)), alignment of lines broken inside parentheses (section [5.3](#53-breaking-long-expressions)), brace placement (sections [5.6](#56-function-braces) to [5.10](#510-scope-narrowing-blocks)), spaces inside initializer list braces (section [5.11](#511-brace-initialization)), `switch` and goto labels (sections [5.12](#512-switch-and-case) and [5.13](#513-goto-labels)), spaces and pointer notation (sections [5.14](#514-spaces) and [5.15](#515-pointer-notation)), one statement per line (section [5.16](#516-one-statement-per-line-where-possible)), alignment (section [5.18](#518-alignment)), preprocessing directives (section [5.19](#519-preprocessing-directives)), and the column alignment of trailing comments (section [12.2](#122-comment-format)). Apply the remaining rules by hand. In particular, check the following items by hand, because clang-format leaves them unfixed or changes them against the rules.
+With these settings, clang-format enforces the final newline (section [4.4](#44-final-newline)), whitespace characters in C sources (section [4.5](#45-whitespace-characters)), include order (section [4.8](#48-include-order)), indentation (section [5.1](#51-indentation)), alignment of lines broken inside parentheses and of broken conditional expressions (section [5.3](#53-breaking-long-expressions)), brace placement (sections [5.6](#56-function-braces) to [5.10](#510-scope-narrowing-blocks)), spaces inside initializer list braces (section [5.11](#511-brace-initialization)), `switch` and goto labels (sections [5.12](#512-switch-and-case) and [5.13](#513-goto-labels)), spaces and pointer notation (sections [5.14](#514-spaces) and [5.15](#515-pointer-notation)), one statement per line (section [5.16](#516-one-statement-per-line-where-possible)), alignment (section [5.18](#518-alignment)), preprocessing directives (section [5.19](#519-preprocessing-directives)), and the column alignment of trailing comments (section [12.2](#122-comment-format)). Apply the remaining rules by hand. In particular, check the following items by hand, because clang-format leaves them unfixed or changes them against the rules.
 
-- clang-format does not break lines over 100 columns (section [5.2](#52-line-length)). It joins a line broken before a binary operator into one line, so the joined line can exceed 100 columns.
-- Lines broken after an assignment operator or a return type (sections [5.3](#53-breaking-long-expressions) and [5.5](#55-function-headers)) and split message strings (section [5.4](#54-user-visible-strings)) stay as they are.
+- clang-format does not break lines over 100 columns (section [5.2](#52-line-length)). It joins a line broken before a binary operator, or before the `?` or `:` of a conditional expression, into one line, so the joined line can exceed 100 columns.
+- Lines broken after a return type (section [5.5](#55-function-headers)) and split message strings (section [5.4](#54-user-visible-strings)) stay as they are.
+- A line broken right after an assignment operator loses its extra indentation. Rewrite such an assignment as section [5.3](#53-breaking-long-expressions) requires.
 - It does not add the trailing comma to a list that will grow, and it does not split a designated initializer written on one line into one member per line (section [5.11](#511-brace-initialization)).
 - It inserts braces around a body without braces, but it does not move a following statement that is only indented to match into the body (section [5.8](#58-mandatory-braces)).
 - It breaks and aligns conditional operators nested without parentheses (section [8.8](#88-conditional-operator)). If the inner conditional operator is wrapped in parentheses, it keeps the expression on one line.
@@ -6988,6 +7030,8 @@ Correct (`.clang-format` at the project root):
 BasedOnStyle: LLVM
 IndentWidth: 4
 ColumnLimit: 0
+BreakBeforeTernaryOperators: false
+ContinuationIndentWidth: 0
 BreakBeforeBraces: Custom
 BraceWrapping:
     AfterFunction: true

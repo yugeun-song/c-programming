@@ -287,8 +287,7 @@ static int measure_scenario(const char *title, int32_t *data, uint64_t seed, uin
         }
     }
 
-    double observed_cold_pct =
-        100.0 * (double)total_cold / (double)(trials * (size_t)ARR_SIZE);
+    double observed_cold_pct = 100.0 * (double)total_cold / (double)(trials * (size_t)ARR_SIZE);
     printf("%s (trials=%zu, gap=%ums, sampled cold=%.4f%%)\n", title, trials, gap_ms,
            observed_cold_pct);
 

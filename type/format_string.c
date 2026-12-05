@@ -10,8 +10,9 @@
 int main(void)
 {
     char char_min = (char)((((char)-1) < 0) ? SIGNED_MIN(char, unsigned char) : 0);
-    char char_max = (char)((((char)-1) < 0) ? SIGNED_MAX(char, unsigned char)
-                                            : UNSIGNED_MAX(unsigned char));
+    char char_max = (char)((((char)-1) < 0) ?
+                           SIGNED_MAX(char, unsigned char) :
+                           UNSIGNED_MAX(unsigned char));
     unsigned char uchar_max = UNSIGNED_MAX(unsigned char);
 
     short short_min = SIGNED_MIN(short, unsigned short);
