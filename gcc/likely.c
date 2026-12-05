@@ -138,27 +138,27 @@ static void sleep_ms(unsigned int ms)
 }
 
 /* Portable, deterministic splitmix64 PRNG (avoids platform RAND_MAX differences) */
-static uint64_t next_u64(uint64_t *state)
+static uint64_t next_u64(uint64_t *mut_state)
 {
-    uint64_t z = (*state += UINT64_C(0x9e3779b97f4a7c15));
+    uint64_t z = (*mut_state += UINT64_C(0x9e3779b97f4a7c15));
     z = (z ^ (z >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
     z = (z ^ (z >> 27)) * UINT64_C(0x94d049bb133111eb);
     return z ^ (z >> 31);
 }
 
-static size_t sample_data(int32_t *data, uint64_t *rng, uint32_t cold_ppm)
+static size_t sample_data(int32_t *mut_data, uint64_t *mut_rng, uint32_t cold_ppm)
 {
     /* Upper 32 bits scaled by exact threshold avoids modulo bias */
     uint64_t threshold = ((uint64_t)cold_ppm << 32) / PPM_SCALE;
     size_t cold_count = 0;
 
     for (size_t i = 0; i < ARR_SIZE; ++i) {
-        uint64_t r = next_u64(rng) >> 32;
+        uint64_t r = next_u64(mut_rng) >> 32;
         if (r < threshold) {
-            data[i] = 1;
+            mut_data[i] = 1;
             ++cold_count;
         } else {
-            data[i] = 0;
+            mut_data[i] = 0;
         }
     }
 
@@ -185,16 +185,16 @@ static double quantile_sorted(const double *sorted, size_t n, double p)
     return sorted[lo] + frac * (sorted[hi] - sorted[lo]);
 }
 
-static struct summary_stats compute_stats(double *values, size_t n)
+static struct summary_stats compute_stats(double *mut_values, size_t n)
 {
-    qsort(values, n, sizeof(double), compare_double);
+    qsort(mut_values, n, sizeof(double), compare_double);
 
     struct summary_stats st;
-    st.min = values[0];
-    st.max = values[n - 1U];
-    st.q1 = quantile_sorted(values, n, 0.25);
-    st.median = quantile_sorted(values, n, 0.50);
-    st.q3 = quantile_sorted(values, n, 0.75);
+    st.min = mut_values[0];
+    st.max = mut_values[n - 1U];
+    st.q1 = quantile_sorted(mut_values, n, 0.25);
+    st.median = quantile_sorted(mut_values, n, 0.50);
+    st.q3 = quantile_sorted(mut_values, n, 0.75);
     st.iqr = st.q3 - st.q1;
     return st;
 }
@@ -223,7 +223,7 @@ static void spin_wakeup(const int32_t *data)
     (void)sink;
 }
 
-static int measure_scenario(const char *title, int32_t *data, uint64_t seed, uint32_t cold_ppm,
+static int measure_scenario(const char *title, int32_t *mut_data, uint64_t seed, uint32_t cold_ppm,
                             size_t loops, size_t trials, unsigned int gap_ms)
 {
     double *times[3] = { NULL, NULL, NULL };
@@ -250,7 +250,7 @@ static int measure_scenario(const char *title, int32_t *data, uint64_t seed, uin
     size_t total_cold = 0;
 
     /*
-     * Each trial independently resamples data[], pauses for gap_ms, wakes CPU
+     * Each trial independently resamples mut_data[], pauses for gap_ms, wakes CPU
      * frequency briefly, and measures all 3 variants in rotated order.
      */
     for (size_t t = 0; t < trials; ++t) {
@@ -258,14 +258,14 @@ static int measure_scenario(const char *title, int32_t *data, uint64_t seed, uin
             sleep_ms(gap_ms);
         }
 
-        total_cold += sample_data(data, &rng, cold_ppm);
-        spin_wakeup(data);
+        total_cold += sample_data(mut_data, &rng, cold_ppm);
+        spin_wakeup(mut_data);
 
         uint64_t trial_sums[3] = { 0, 0, 0 };
         for (size_t k = 0; k < 3; ++k) {
             size_t idx = (t + k) % 3;
             double start = monotonic_seconds();
-            trial_sums[idx] = run_workload(fns[idx], data, loops);
+            trial_sums[idx] = run_workload(fns[idx], mut_data, loops);
             times[idx][t] = monotonic_seconds() - start;
             total_sums[idx] += trial_sums[idx];
         }
@@ -321,7 +321,7 @@ static int measure_scenario(const char *title, int32_t *data, uint64_t seed, uin
 }
 
 static int parse_uint_arg(const char *arg, unsigned int min_val, unsigned int max_val,
-                          unsigned int *out)
+                          unsigned int *mut_out)
 {
     char *end = NULL;
     errno = 0;
@@ -329,7 +329,7 @@ static int parse_uint_arg(const char *arg, unsigned int min_val, unsigned int ma
     if (errno != 0 || end == arg || *end != '\0' || val < min_val || val > max_val) {
         return -1;
     }
-    *out = (unsigned int)val;
+    *mut_out = (unsigned int)val;
     return 0;
 }
 
