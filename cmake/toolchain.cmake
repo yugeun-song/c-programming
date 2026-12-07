@@ -2,6 +2,9 @@
 # toolchain cannot build for the target. This check runs before project(): it builds a small
 # program with the compiler, target, sysroot and flags of the build, and when that fails, it
 # stops the configure with what the toolchain lacks and the output of the compiler.
+if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND NOT CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+    message(FATAL_ERROR "macOS targets require a macOS build host")
+endif()
 if(NOT CMAKE_C_COMPILER)
     return()
 endif()

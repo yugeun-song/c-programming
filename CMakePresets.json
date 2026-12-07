@@ -79,6 +79,11 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_SYSTEM_NAME": "Darwin"
+      },
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
       }
     },
     {

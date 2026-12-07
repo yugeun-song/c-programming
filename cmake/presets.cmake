@@ -163,7 +163,7 @@ function(preset_requirements preset prefix)
 
     set(effective_sysroot "")
     set(sysroot_problem "")
-    if(NOT is_native AND target_cc STREQUAL "clang")
+    if(NOT is_native AND target_cc STREQUAL "clang" AND NOT target_os STREQUAL "macos")
         if(DEFINED ENV{SYSROOT} AND NOT "$ENV{SYSROOT}" STREQUAL "")
             set(effective_sysroot "$ENV{SYSROOT}")
         elseif(preset_sysroot)
@@ -189,6 +189,11 @@ endfunction()
 
 # Sets <out> to the first thing that <preset> lacks on this host, or to "".
 function(preset_problem preset out)
+    if(preset STREQUAL "aarch64-macos-clang"
+       AND NOT host_os_lower STREQUAL "macos")
+        set(${out} "requires a macOS build host" PARENT_SCOPE)
+        return()
+    endif()
     if(NOT preset IN_LIST host_presets)
         set(${out} "disabled on this host" PARENT_SCOPE)
         return()

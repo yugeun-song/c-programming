@@ -4,11 +4,11 @@ C study sources on memory layout, type behavior, portability, and optimization t
 
 ## Targets
 
-CMake presets cover the same OS and architecture matrix as `assembly-language`: Linux, FreeBSD, OpenBSD, NetBSD, macOS (`aarch64`), and Windows (`x86_64`) across `x86_64`, `aarch64`, `riscv64`, and `riscv32`, using GCC or GNU-driver Clang (`clang`) with `Ninja Multi-Config`.
+CMake presets cover Linux, FreeBSD, OpenBSD, NetBSD, macOS (`aarch64`), and Windows (`x86_64`). They use GCC or GNU-driver Clang (`clang`) with `Ninja Multi-Config`.
 
 - Linux cross presets (`aarch64`, `riscv64`, `riscv32`) use GCC cross toolchains or Clang + `lld` against the matching sysroot under `/usr/<triple>` (overridable with `SYSROOT=<dir>`).
 - Windows builds use GNU-driver `clang` and `lld-link` against the MSVC C runtime and UCRT, never `cl.exe` or `link.exe`; macOS builds use `clang` against `libSystem`.
-- Every preset configures on every host, so a host builds for another architecture or OS once its toolchain can. For example, Windows builds `x86_64-linux-clang` with `SYSROOT=\\wsl.localhost\<distro>`, and Linux builds `x86_64-windows-clang` with `SYSROOT=<dir>` that holds the `VC/` and `Windows Kits/` of a Visual Studio install.
+- The `aarch64-macos-clang` preset builds on macOS with the system SDK and runs natively on Apple Silicon. For other targets, a host can cross-build with the corresponding toolchain and SDK. A Linux host can build `x86_64-windows-clang` with `SYSROOT=<dir>` that holds the `VC/` and `Windows Kits/` of a Visual Studio install.
 - `./build.sh -h` (`./build.ps1 -h` on Windows) lists the presets whose tools the host has and what the others lack. `./build.sh doctor [preset]` checks each tool, the C library, the runner, and the debugger of a preset (of every preset without one), and names the install command of the host's package manager (`pacman`, `apt-get`, `dnf`, `zypper`, `apk`, or `pkg`) for each missing one.
 
 Before `project()`, `cmake/toolchain.cmake` builds a small program with the compiler, target, sysroot, and flags of the build. When that fails, the configure stops with the missing piece (compiler, C library headers, start files or libraries, linker, or on Windows the VC tools or the Windows SDK) and the compiler output, and the build script ends with `error: <preset> is not supported here: <what it lacks>`. Configure also stops unless the compiler is GCC (with `-dumpfullversion` matching its macros) or GNU-driver Clang, unless the detected `<arch>-<os>-<compiler>` matches the preset name, and unless macOS/Windows targets use Clang. Presets clear `CFLAGS`, `LDFLAGS`, and `CMAKE_TOOLCHAIN_FILE` and neutralize `CCC_OVERRIDE_OPTIONS`.
@@ -77,6 +77,9 @@ A variable that the command line omits keeps the value of the preset, else the d
 | `VCTOOLS_VERSION=<ver>`, `WINSDK_VERSION=<ver>` | versions under `SYSROOT` or the SDK | newest |
 | `TARGET=<dir>/<name>` | the one program of the build commands, `check`, `run`, `debugger` | every program |
 | `ARGS=<arguments>`, `DEBUGGER=<name\|path>` | program arguments and debugger of `run` and `debugger` | none; `gdb`, `lldb` on macOS, Visual Studio on Windows |
+| `RUNNER=<command>` | command prefix for `run` and the registered tests of `check` | native execution or QEMU user mode where available |
+| `QEMU_USER=on`, `QEMU_SYSROOT=<dir>` | force Linux user-mode emulation and locate guest runtime libraries | automatic for a foreign Linux CPU; compiler sysroot |
+| `GDB_SOCKET=<path>` | stop a Linux program at startup for an external GDB or LLDB connection | the debugger opens in this terminal |
 | `JOBS=<n>` | parallel build jobs and parallel tests of `check` | Ninja's default |
 | `WSL[=<distro>]`, `WSL_DIR=<dir>` | Windows only: run in WSL on a copy of the sources | off; `~/.cache/<repo>` |
 | `CONTAINER[=<image>]`, `CONTAINER_ARCH=<arch>` | Linux only: run in a container on a copy of the sources | off; `debian`, the host's architecture |
@@ -95,7 +98,7 @@ An error in an argument, a variable, a preset, or the environment ends with one 
 
 ### Visual Studio
 
-Visual Studio 2022+ opens the root with **Open a local folder**. Every configure preset appears for every target system, **Local Machine** and WSL or SSH alike, with **Debug**, **Sanitize**, and **Release** build and test presets. The Windows preset sources no MSVC environment and uses IntelliSense mode `windows-clang-x64`. Remote targets copy the sources without `build/` and `bin/` and keep both on the remote side. A Windows sanitize program finds the AddressSanitizer runtime next to itself, because the build copies `clang_rt.asan_dynamic-x86_64.dll` there.
+Visual Studio 2022+ opens the root with **Open a local folder**. Available configure presets support **Debug**, **Sanitize**, and **Release**, and the macOS preset requires a macOS build host. The Windows preset sources no MSVC environment and uses IntelliSense mode `windows-clang-x64`. Remote targets copy the sources without `build/` and `bin/` and keep both on the remote side. A Windows sanitize program finds the AddressSanitizer runtime next to itself, because the build copies `clang_rt.asan_dynamic-x86_64.dll` there.
 
 ### Build types
 
@@ -113,8 +116,8 @@ Note that `-pg` in Debug and Sanitize writes `gmon.out` into the current working
 |---|---|
 | `all` | `debug` and `sanitize`, or `release` with `PROFILE=release` |
 | `debug`, `sanitize`, `release` | configure `build/<preset>/` and build that mode into `bin/<preset>-<mode>/` |
-| `run`, `debugger` | build `TARGET` in the `PROFILE` mode, then run it (under QEMU for another Linux architecture) or start `DEBUGGER` on it (attached to `qemu-<arch> -g` for another Linux architecture) |
-| `check` | build every linkable mode and run `ctest` (cross-arch Linux builds run under `qemu-<arch> -cpu max -L <sysroot>`) |
+| `run`, `debugger` | build `TARGET` and run it or open a debugger. Linux cross-CPU runs start QEMU user mode automatically. |
+| `check` | build every linkable mode and run registered tests through the selected runner |
 | `audit` | verify built ELF binaries against `programs.json` (`scripts/audit-binaries.py`) |
 | `info` | print target triple, probed flags, libc, and detected ISA macros (`scripts/target-info.py`) |
 | `disasm` | disassemble `bin/<preset>-<profile>/` programs into `.disasm` files |
@@ -129,6 +132,9 @@ Note that `-pg` in Debug and Sanitize writes `gmon.out` into the current working
 | `tidy`, `clangd-check` | run `clang-tidy` or `clangd --check` with the `PROFILE` flags |
 | `doctor` | what the host has and lacks to build, run, and debug a preset, with install commands; fails when the named or default preset cannot build |
 | `list`, `help` (`-h`) | list programs or print help and host preset availability |
+
+See [Running and debugging programs](docs/building/execution.md) for a first run,
+custom runners, and opening a QEMU session from a second terminal.
 
 ## Verification
 
