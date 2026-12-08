@@ -36,7 +36,7 @@ Topic directories appear with their first program; nothing is globbed.
 | `containers/` | `debian`, `fedora`, and `alpine` Containerfiles for `CONTAINER` |
 | `scripts/` | `audit-binaries.py`, `check-asm.py`, `check-column-limit.py`, `target-info.py` |
 
-Built programs go to `bin/<arch>-<os>-<compiler>-<mode>/<dir>/` (with `.exe` and `.pdb` on Windows), and intermediates go to `build/<preset>/`.
+Built programs go to `bin/<arch>-<os>-<compiler>/<mode>/<dir>/` (with `.exe` and `.pdb` on Windows), and intermediates go to `build/<preset>/`.
 
 ## Build and run
 
@@ -115,12 +115,12 @@ Note that `-pg` in Debug and Sanitize writes `gmon.out` into the current working
 | Command | Effect |
 |---|---|
 | `all` | `debug` and `sanitize`, or `release` with `PROFILE=release` |
-| `debug`, `sanitize`, `release` | configure `build/<preset>/` and build that mode into `bin/<preset>-<mode>/` |
+| `debug`, `sanitize`, `release` | configure `build/<preset>/` and build that mode into `bin/<preset>/<mode>/` |
 | `run`, `debugger` | build `TARGET` and run it or open a debugger. Linux cross-CPU runs start QEMU user mode automatically. |
 | `check` | build every linkable mode and run registered tests through the selected runner |
 | `audit` | verify built ELF binaries against `programs.json` (`scripts/audit-binaries.py`) |
 | `info` | print target triple, probed flags, libc, and detected ISA macros (`scripts/target-info.py`) |
-| `disasm` | disassemble `bin/<preset>-<profile>/` programs into `.disasm` files |
+| `disasm` | disassemble `bin/<preset>/<profile>/` programs into `.disasm` files |
 | `index`, `compdb` | write `compile_commands.json` (GCC-only flags stripped), `tags`, and `cscope.out` (`compdb` writes only `compile_commands.json`); later builds refresh it when flags change |
 | `clean-index` | remove `compile_commands.json`, `tags`, and `cscope.*` |
 | `clean`, `distclean` | remove `bin/` and build products (`distclean` also removes `build/`, indexes, tool outputs, and `.cache/`) |
