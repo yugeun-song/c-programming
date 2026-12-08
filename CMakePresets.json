@@ -47,6 +47,13 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_SYSTEM_NAME": "Linux"
+      },
+      "vendor": {
+        "microsoft.com/VisualStudioSettings/CMake/1.0": {
+          "hostOS": [
+            "Linux"
+          ]
+        }
       }
     },
     {
@@ -55,6 +62,13 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_SYSTEM_NAME": "FreeBSD"
+      },
+      "vendor": {
+        "microsoft.com/VisualStudioSettings/CMake/1.0": {
+          "hostOS": [
+            "Linux"
+          ]
+        }
       }
     },
     {
@@ -63,6 +77,13 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_SYSTEM_NAME": "OpenBSD"
+      },
+      "vendor": {
+        "microsoft.com/VisualStudioSettings/CMake/1.0": {
+          "hostOS": [
+            "Linux"
+          ]
+        }
       }
     },
     {
@@ -71,6 +92,13 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_SYSTEM_NAME": "NetBSD"
+      },
+      "vendor": {
+        "microsoft.com/VisualStudioSettings/CMake/1.0": {
+          "hostOS": [
+            "Linux"
+          ]
+        }
       }
     },
     {
@@ -100,6 +128,9 @@
       },
       "vendor": {
         "microsoft.com/VisualStudioSettings/CMake/1.0": {
+          "hostOS": [
+            "Windows"
+          ],
           "intelliSenseMode": "windows-clang-x64"
         }
       }

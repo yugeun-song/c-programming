@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Print the triple, flags, libc and detected ISA extensions of a configured preset."""
 
+import os
 import re
 import subprocess
 import sys
@@ -31,7 +32,7 @@ def query_compiler_macros(
         cmd.append(f'--sysroot={sysroot}')
     if march:
         cmd.append(f'-march={march}')
-    cmd.extend(['-dM', '-E', '-x', 'c', '/dev/null'])
+    cmd.extend(['-dM', '-E', '-x', 'c', os.devnull])
     proc = subprocess.run(cmd, capture_output=True, text=True)
     macros: dict[str, str] = {}
     if proc.returncode != 0:
@@ -134,7 +135,8 @@ def main() -> int:
     print(f'=> info ({preset}, profile={profile}):')
     print(f'  preset          : {preset}')
     print(f'  target OS       : {system_name or "host"}')
-    print(f'  compiler        : {compiler} ({compiler_id})')
+    compiler_display = f'{compiler} ({compiler_id})' if compiler_id else compiler
+    print(f'  compiler        : {compiler_display}')
     if target_triple:
         print(f'  target triple   : {target_triple}')
     if sysroot:

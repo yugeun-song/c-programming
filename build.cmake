@@ -295,7 +295,7 @@ of this distribution. The copy keeps build/ and bin/, so builds stay incremental
 deleted on Windows leaves the copy too. WSL_DIR=<dir> puts the copy elsewhere.
 
 programs  @ROOT_DIR@/bin/<preset>/<mode>/
-          @windows_copy@\bin\<preset>/<mode>\ from Windows
+          @windows_copy@\bin\<preset>\<mode>\ from Windows
 needs     cmake, ninja and the compiler of the preset in this distribution; gdb for the
           debugger command; qemu-<arch> for check and run of another architecture
 
