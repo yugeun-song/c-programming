@@ -101,7 +101,7 @@ A variable that the command line omits keeps the value of the preset, else the d
 
 ### WSL
 
-On Windows, `WSL` copies the files that git tracks or does not ignore into `WSL_DIR` inside the distribution through a pipe, never through `/mnt/c`, and runs the same command there with the default preset of the distribution. The copy keeps its `build/` and `bin/`, so builds stay incremental, and deleted files leave the copy. The script refuses a nonempty `WSL_DIR` that another checkout did not fill. `format`, `index`, `compdb`, and `clean-index` write files for the Windows checkout, so they do not run in WSL. `./build.ps1 -h WSL[=<distro>]` prints this from inside the distribution: where the copy and its programs are (with the `\\wsl.localhost\` path for Windows), what the distribution needs, examples, and the presets that its tools build.
+On Windows, `WSL` copies the files that git tracks or does not ignore into `WSL_DIR` inside the distribution through a pipe, never through `/mnt/c`, and runs the same command there with the default preset of the distribution. The copy keeps its `build/` and `bin/`, so builds stay incremental, deleted files leave the copy, and the files that git records as executable, such as `build.sh`, stay executable. The script refuses a nonempty `WSL_DIR` that another checkout did not fill. `format`, `index`, `compdb`, and `clean-index` write files for the Windows checkout, so they do not run in WSL. `./build.ps1 -h WSL[=<distro>]` prints this from inside the distribution: where the copy and its programs are (with the `\\wsl.localhost\` path for Windows), what the distribution needs, examples, and the presets that its tools build.
 
 ### Containers
 
