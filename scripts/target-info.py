@@ -25,6 +25,8 @@ def parse_cmake_cache(cache_path: Path) -> dict[str, str]:
 def query_compiler_macros(
     compiler: str, target: str, sysroot: str, march: str = ''
 ) -> dict[str, str]:
+    if not compiler:
+        return {}
     cmd = [compiler]
     if target:
         cmd.append(f'--target={target}')
@@ -33,7 +35,10 @@ def query_compiler_macros(
     if march:
         cmd.append(f'-march={march}')
     cmd.extend(['-dM', '-E', '-x', 'c', os.devnull])
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+    except OSError:
+        return {}
     macros: dict[str, str] = {}
     if proc.returncode != 0:
         return macros
