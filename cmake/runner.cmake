@@ -86,27 +86,19 @@ function(runner_prefix out)
 endfunction()
 
 # The debugger of programs that run natively: DEBUGGER when it is set, else gdb, lldb for
-# macos, or the Visual Studio that vswhere finds for windows. Sets <out> to its path, or to ""
-# and <out>_REASON to the cause.
+# macos, or the newest Visual Studio that vswhere finds for windows. Sets <out> to its path, or
+# to "" and <out>_REASON to the cause.
 function(native_debugger out)
     if(DEFINED arg_DEBUGGER)
         set(debugger "${arg_DEBUGGER}")
     elseif(preset_os STREQUAL "windows")
-        find_program(vswhere_tool vswhere PATHS "${VSWHERE_DIR}" NO_CACHE)
-        set(debugger "")
-        if(vswhere_tool)
-            execute_process(
-                COMMAND "${vswhere_tool}" -latest -prerelease -property productPath
-                OUTPUT_VARIABLE debugger
-                OUTPUT_STRIP_TRAILING_WHITESPACE
-                ERROR_QUIET
-            )
-        endif()
-        if(debugger STREQUAL "")
+        visual_studio_files(debuggers "Common7\\IDE\\devenv.exe")
+        if(NOT debuggers)
             set(${out} "" PARENT_SCOPE)
             set(${out}_REASON "no Visual Studio found; set DEBUGGER=<name|path>" PARENT_SCOPE)
             return()
         endif()
+        list(GET debuggers 0 debugger)
     elseif(preset_os STREQUAL "macos")
         set(debugger lldb)
     else()

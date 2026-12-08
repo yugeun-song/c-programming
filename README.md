@@ -6,12 +6,12 @@ C study sources on memory layout, type behavior, portability, and optimization t
 
 CMake presets cover Linux, FreeBSD, OpenBSD, NetBSD, macOS (`aarch64`), and Windows (`x86_64`). They use GCC or GNU-driver Clang (`clang`) with `Ninja Multi-Config`.
 
-- Linux cross presets (`aarch64`, `riscv64`, `riscv32`) use GCC cross toolchains or Clang + `lld` against the matching sysroot under `/usr/<triple>` (overridable with `SYSROOT=<dir>`).
-- Windows builds use GNU-driver `clang` and `lld-link` against the MSVC C runtime and UCRT, never `cl.exe` or `link.exe`; macOS builds use `clang` against `libSystem`.
+- Linux cross presets (`aarch64`, `riscv64`, `riscv32`) use GCC cross toolchains or Clang + `lld`. Clang takes the sysroot of the matching GCC cross toolchain: the one that `<triple>-gcc -print-sysroot` reports, else the directory of the C library that it links, such as `/usr/aarch64-linux-gnu` (`SYSROOT=<dir>` overrides it).
+- Windows builds use GNU-driver `clang` and `lld-link` against the MSVC C runtime and UCRT, never `cl.exe` or `link.exe`; macOS builds use `clang` against `libSystem`. Without `clang` on `PATH`, Windows uses the "C++ Clang Compiler for Windows" of the newest Visual Studio, which `vswhere` finds, else a registered LLVM install, and `llvm-rc` next to that clang. `build.ps1` likewise falls back to the `cmake` and `ninja` that Visual Studio installs.
 - The `aarch64-macos-clang` preset builds on macOS with the system SDK and runs natively on Apple Silicon. For other targets, a host can cross-build with the corresponding toolchain and SDK. A Linux host can build `x86_64-windows-clang` with `SYSROOT=<dir>` that holds the `VC/` and `Windows Kits/` of a Visual Studio install.
 - `./build.sh -h` (`./build.ps1 -h` on Windows) lists the presets whose tools the host has and what the others lack. `./build.sh doctor [preset]` checks each tool, the C library, the runner, and the debugger of a preset (of every preset without one), and names the install command of the host's package manager (`pacman`, `apt-get`, `dnf`, `zypper`, `apk`, or `pkg`) for each missing one.
 
-Before `project()`, `cmake/toolchain.cmake` builds a small program with the compiler, target, sysroot, and flags of the build. When that fails, the configure stops with the missing piece (compiler, C library headers, start files or libraries, linker, or on Windows the VC tools or the Windows SDK) and the compiler output, and the build script ends with `error: <preset> is not supported here: <what it lacks>`. Configure also stops unless the compiler is GCC (with `-dumpfullversion` matching its macros) or GNU-driver Clang, unless the detected `<arch>-<os>-<compiler>` matches the preset name, and unless macOS/Windows targets use Clang. Presets clear `CFLAGS`, `LDFLAGS`, and `CMAKE_TOOLCHAIN_FILE` and neutralize `CCC_OVERRIDE_OPTIONS`.
+A preset names its toolchain without what depends on the host. Before `project()`, `cmake/toolchain.cmake` finds the rest with the functions of `cmake/host.cmake`: the path of the compiler, the cross compiler of a GCC preset for another system (`<arch>-linux-gnu-gcc`, `<arch>-unknown-<os>-gcc`, or another `<arch>-...-<os>...-gcc` on `PATH`, checked by its predefined macros), and `-fuse-ld=lld` and the sysroot of a Clang build for another system. The build script, Visual Studio, and `cmake --preset` therefore build a preset with the same toolchain. `CC=` names a compiler that the configure uses as it is. The check then builds a small program with the compiler, target, sysroot, and flags of the build. When that fails, the configure stops with the missing piece (compiler, C library headers, start files or libraries, linker, or on Windows the VC tools or the Windows SDK) and the compiler output, and the build script ends with `error: <preset> is not supported here: <what it lacks>`. Configure also stops unless the compiler is GCC (with `-dumpfullversion` matching its macros) or GNU-driver Clang, unless the detected `<arch>-<os>-<compiler>` matches the preset name, and unless macOS/Windows targets use Clang. Presets clear `CFLAGS`, `LDFLAGS`, and `CMAKE_TOOLCHAIN_FILE` and neutralize `CCC_OVERRIDE_OPTIONS`.
 
 With no preset, the build driver selects the actual host architecture, OS,
 and native compiler. POSIX hosts use the configured `CC` or the system `cc`.
@@ -46,6 +46,7 @@ Topic directories appear with their first program; nothing is globbed.
 | `CMakePresets.json` | configure presets per `<arch>-<os>-<compiler>` |
 | `build.cmake`, `build.sh`, `build.ps1` | cross-platform build driver (shared with `assembly-language` and `memory-page-commit-test`) |
 | `cmake/{platform,flags,presets,toolchain}.cmake` | target probes, flag probing, preset discovery, and the toolchain check |
+| `cmake/host.cmake` | the host and its tools, which both the build script and the configure use |
 | `cmake/{runner,diagnose,doctor,container}.cmake` | how programs run and get debugged, failure causes, the `doctor` command, and `CONTAINER` |
 | `containers/` | `debian`, `fedora`, and `alpine` Containerfiles for `CONTAINER` |
 | `scripts/` | `audit-binaries.py`, `check-asm.py`, `check-column-limit.py`, `target-info.py` |
@@ -82,7 +83,7 @@ A variable that the command line omits keeps the value of the preset, else the d
 | `PROFILE=debug\|sanitize\|release` | mode of `all`, `run`, `debugger`, `index`, `unused`, `tidy`, `clangd-check`, `disasm` | `debug` |
 | `SANITIZE=<list>` | sanitizers of the sanitize mode | `address,undefined` |
 | `CC=<name\|path>`, `TRIPLE=<triple>` | C compiler, clang target triple | the preset's |
-| `SYSROOT=<dir>` | target sysroot; on Windows the root of `VC/` and `Windows Kits/` | the preset's, or the `SYSROOT` environment variable |
+| `SYSROOT=<dir>` | target sysroot; on Windows the root of `VC/` and `Windows Kits/` | the `SYSROOT` environment variable, else for Clang and another Linux system the sysroot of its GCC |
 | `LD=<name\|path>` | linker for `-fuse-ld` | the preset's |
 | `CFLAGS=<flags>`, `LDFLAGS=<flags>` | flags after those of the preset | none |
 | `LTO=on\|off` | link-time optimization in release | `on` |
@@ -112,7 +113,7 @@ An error in an argument, a variable, a preset, or the environment ends with one 
 
 ### Visual Studio
 
-Visual Studio 2022+ opens the root with **Open a local folder**. Available configure presets support **Debug**, **Sanitize**, and **Release**, and the macOS preset requires a macOS build host. The Windows preset sources no MSVC environment and uses IntelliSense mode `windows-clang-x64`. Remote targets copy the sources without `build/` and `bin/` and keep both on the remote side. A Windows sanitize program finds the AddressSanitizer runtime next to itself, because the build copies `clang_rt.asan_dynamic-x86_64.dll` there.
+Visual Studio 2022+ opens the root with **Open a local folder**. Available configure presets support **Debug**, **Sanitize**, and **Release**. Visual Studio lists the Windows preset for **Local Machine**, the Linux and BSD presets for WSL and SSH targets, and the macOS preset for macOS targets, and remembers the preset of each target system. A target system that has none yet starts with the first preset of its list, `x86_64-linux-gcc`; on a machine of another architecture, that configure stops with the presets that build natively there. The configure resolves the toolchain of a preset on the target machine as it does for the build script. The Windows preset sources no MSVC environment, finds clang and, without another ninja on `PATH`, the ninja of Visual Studio, and uses IntelliSense mode `windows-clang-x64`. CMake reports no implicit include directories for a clang with the MSVC ABI, so the configure passes the search list of clang as system include directories, and IntelliSense finds the C runtime and Windows SDK headers. Remote targets copy the sources without `build/` and `bin/` and keep both on the remote side. A Windows sanitize program finds the AddressSanitizer runtime next to itself, because the build copies `clang_rt.asan_dynamic-x86_64.dll` there.
 
 ### Build types
 

@@ -273,8 +273,7 @@ endif()
 # finds the dynamic loader and libraries of the target in its sysroot.
 include("${CMAKE_CURRENT_LIST_DIR}/runner.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/host.cmake")
-cmake_host_system_information(RESULT raw_host_arch QUERY OS_PLATFORM)
-normalize_arch(host_arch "${raw_host_arch}")
+host_platform(host_arch host_os)
 if(NOT EXPECTED_PRESET AND NOT CMAKE_CROSSCOMPILING AND NOT CMAKE_OSX_ARCHITECTURES
    AND NOT TARGET_ARCH STREQUAL host_arch)
     message(FATAL_ERROR
@@ -289,10 +288,6 @@ if(CMAKE_CROSSCOMPILING AND NOT EXPECTED_PRESET AND CMAKE_SYSTEM_PROCESSOR)
             "cross configure requested ${requested_arch}, but the compiler targets ${TARGET_ARCH}"
         )
     endif()
-endif()
-string(TOLOWER "${CMAKE_HOST_SYSTEM_NAME}" host_os)
-if(host_os STREQUAL "darwin")
-    set(host_os macos)
 endif()
 set(runner_sysroot "${CMAKE_SYSROOT}")
 if(PROJECT_QEMU_SYSROOT)
@@ -433,6 +428,13 @@ report("target"
     "${TARGET_LIBC}, ${FLAG_SYNTAX} flag syntax, dialects ${dialects_shown}"
 )
 report("baseline ISA extensions" "${isa_shown}")
+# cmake/toolchain.cmake finds the sysroot and the linker of a clang build for another system.
+if(CMAKE_SYSROOT)
+    report("sysroot" "${CMAKE_SYSROOT}")
+endif()
+if(CMAKE_EXE_LINKER_FLAGS MATCHES "(^| )-fuse-ld=([^ ]+)")
+    report("linker" "-fuse-ld=${CMAKE_MATCH_2}")
+endif()
 
 # CMake leaves the implicit include directories of a clang with the MSVC ABI empty, and Visual
 # Studio IntelliSense does not load system headers from toolchains-v1.json alone when vcvarsall
