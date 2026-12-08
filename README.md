@@ -11,14 +11,25 @@ CMake presets cover Linux, FreeBSD, OpenBSD, NetBSD, macOS (`aarch64`), and Wind
 - The `aarch64-macos-clang` preset builds on macOS with the system SDK and runs natively on Apple Silicon. For other targets, a host can cross-build with the corresponding toolchain and SDK. A Linux host can build `x86_64-windows-clang` with `SYSROOT=<dir>` that holds the `VC/` and `Windows Kits/` of a Visual Studio install.
 - `./build.sh -h` (`./build.ps1 -h` on Windows) lists the presets whose tools the host has and what the others lack. `./build.sh doctor [preset]` checks each tool, the C library, the runner, and the debugger of a preset (of every preset without one), and names the install command of the host's package manager (`pacman`, `apt-get`, `dnf`, `zypper`, `apk`, or `pkg`) for each missing one.
 
-A preset names its toolchain without what depends on the host. Before `project()`, `cmake/toolchain.cmake` finds the rest with the functions of `cmake/host.cmake`: the path of the compiler, the cross compiler of a GCC preset for another system (`<arch>-linux-gnu-gcc`, `<arch>-unknown-<os>-gcc`, or another `<arch>-...-<os>...-gcc` on `PATH`, checked by its predefined macros), and `-fuse-ld=lld` and the sysroot of a Clang build for another system. The build script, Visual Studio, and `cmake --preset` therefore build a preset with the same toolchain. `CC=` names a compiler that the configure uses as it is. The check then builds a small program with the compiler, target, sysroot, and flags of the build. When that fails, the configure stops with the missing piece (compiler, C library headers, start files or libraries, linker, or on Windows the VC tools or the Windows SDK) and the compiler output, and the build script ends with `error: <preset> is not supported here: <what it lacks>`. Configure also stops unless the compiler is GCC (with `-dumpfullversion` matching its macros) or GNU-driver Clang, unless the detected `<arch>-<os>-<compiler>` matches the preset name, and unless macOS/Windows targets use Clang. Presets clear `CFLAGS`, `LDFLAGS`, and `CMAKE_TOOLCHAIN_FILE` and neutralize `CCC_OVERRIDE_OPTIONS`.
+Before `project()`, CMake finds the compiler, linker, and sysroot required by
+the preset. For GCC cross builds it checks the predefined macros of the
+candidate compilers on PATH. For Linux cross builds with Clang, it selects lld
+and can discover the target sysroot from the matching GCC toolchain. The build
+script, Visual Studio, and `cmake --preset` use the same discovery. Use `CC=` in the build script or `-DPROJECT_CC=` with CMake to
+select a compiler explicitly.
+
+CMake checks the selected compiler and target during configuration. The
+compiler and linker report missing headers, startup objects, SDKs, or
+libraries during configuration or build. Run `./build.sh doctor <preset>` to
+check the C runtime separately. Presets clear `CFLAGS`, `LDFLAGS`, and
+`CMAKE_TOOLCHAIN_FILE` and neutralize `CCC_OVERRIDE_OPTIONS`.
 
 With no preset, the build driver selects the actual host architecture, OS,
 and native compiler. POSIX hosts use the configured `CC` or the system `cc`.
 Windows uses GNU-driver Clang by default. A missing native preset or tool
 makes the build fail with its cause. For a cross build, name the target preset
-or give `CC=<compiler>` or a Clang `TRIPLE=` explicitly. The compile-and-link probe
-checks the architecture, OS, compiler, and target SDK before building.
+or give `CC=<compiler>` or a Clang `TRIPLE=` explicitly. The configure checks
+the architecture, OS, and compiler family from the compiler’s predefined macros.
 
 ### Shell completion
 

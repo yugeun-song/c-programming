@@ -224,9 +224,9 @@ endfunction()
 # Sets <out> to the <arch>-<os>-<family> that the C compiler <requested> builds programs for,
 # with the target <triple> when it is not "", as its predefined macros show, <out>_PLATFORM to
 # <arch>-<os> and <out>_COMPILER to its path. Sets <out>_ERROR when the compiler is missing or
-# builds for nothing that the presets know. The answers are kept for the rest of the run.
+# builds for nothing that the presets know. ARGN contains additional compiler flags.
 function(detect_compiler_target out requested triple)
-    string(MD5 key "${requested}|${triple}")
+    string(MD5 key "${requested}|${triple}|${ARGN}")
     get_property(known GLOBAL PROPERTY COMPILER_TARGET_${key} SET)
     if(NOT known)
         set(target "")
@@ -245,7 +245,7 @@ function(detect_compiler_target out requested triple)
                 set(empty_input NUL)
             endif()
             execute_process(
-                COMMAND "${compiler}" ${options} -dM -E -x c -
+                COMMAND "${compiler}" ${options} ${ARGN} -dM -E -x c -
                 INPUT_FILE "${empty_input}"
                 RESULT_VARIABLE result
                 OUTPUT_VARIABLE macros
@@ -269,6 +269,11 @@ function(detect_compiler_target out requested triple)
     get_property(error GLOBAL PROPERTY COMPILER_ERROR_${key})
     set(${out} "${target}" PARENT_SCOPE)
     set(${out}_PLATFORM "${platform}" PARENT_SCOPE)
+    if(target MATCHES "^([^-]+)-([^-]+)-([^-]+)$")
+        set(${out}_ARCH "${CMAKE_MATCH_1}" PARENT_SCOPE)
+        set(${out}_OS "${CMAKE_MATCH_2}" PARENT_SCOPE)
+        set(${out}_FAMILY "${CMAKE_MATCH_3}" PARENT_SCOPE)
+    endif()
     set(${out}_COMPILER "${compiler}" PARENT_SCOPE)
     set(${out}_ERROR "${error}" PARENT_SCOPE)
 endfunction()
@@ -612,30 +617,4 @@ function(select_default_preset out)
         set(${out}_COMPILER "${target_COMPILER}" PARENT_SCOPE)
         set(${out}_ERROR "" PARENT_SCOPE)
     endif()
-endfunction()
-
-function(preset_source_guard out preset)
-    set(guard "")
-    if(preset MATCHES "^([a-z0-9_]+)-([a-z0-9_]+)-([a-z0-9_]+)$")
-        set(components ${CMAKE_MATCH_1} ${CMAKE_MATCH_2} ${CMAKE_MATCH_3})
-        set(pred_x86_64 "defined(__x86_64__)")
-        set(pred_aarch64 "defined(__aarch64__)")
-        set(pred_riscv32 "defined(__riscv) && __riscv_xlen == 32")
-        set(pred_riscv64 "defined(__riscv) && __riscv_xlen == 64")
-        set(pred_linux "defined(__linux__)")
-        set(pred_freebsd "defined(__FreeBSD__)")
-        set(pred_openbsd "defined(__OpenBSD__)")
-        set(pred_netbsd "defined(__NetBSD__)")
-        set(pred_macos "defined(__APPLE__)")
-        set(pred_windows "defined(_WIN32) && defined(_MSC_VER)")
-        set(pred_gcc "defined(__GNUC__) && !defined(__clang__)")
-        set(pred_clang "defined(__clang__)")
-        foreach(component IN LISTS components)
-            if(DEFINED pred_${component})
-                string(APPEND guard
-                    "#if !(${pred_${component}})\n#error PROJECT_TARGET_MISMATCH: expected ${component}\n#endif\n")
-            endif()
-        endforeach()
-    endif()
-    set(${out} "${guard}" PARENT_SCOPE)
 endfunction()

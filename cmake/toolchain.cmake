@@ -1,7 +1,4 @@
-# project() checks the compiler with a small program and fails with a generic message when the
-# toolchain cannot build for the target. This check runs before project(): it builds a small
-# program with the compiler, target, sysroot and flags of the build, and when that fails, it
-# stops the configure with what the toolchain lacks and the output of the compiler.
+# Resolve the preset before project(). Only doctor runs the separate runtime check.
 include("${CMAKE_CURRENT_LIST_DIR}/host.cmake")
 host_platform(toolchain_host_arch toolchain_host_os)
 if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND NOT toolchain_host_os STREQUAL "macos")
@@ -57,7 +54,7 @@ if(CMAKE_GENERATOR MATCHES "^Ninja" AND NOT CMAKE_MAKE_PROGRAM AND NOT CMAKE_SCR
         endif()
     endif()
 endif()
-if(NOT CMAKE_C_COMPILER)
+if(NOT DEFINED TOOLCHAIN_CAUSE_FILE OR NOT CMAKE_C_COMPILER)
     return()
 endif()
 
@@ -78,23 +75,34 @@ if(NOT toolchain_compiler)
 endif()
 get_filename_component(toolchain_compiler_name "${toolchain_compiler}" NAME_WE)
 
+separate_arguments(toolchain_compile_flags NATIVE_COMMAND "${CMAKE_C_FLAGS}")
+set(toolchain_target_flags ${toolchain_compile_flags})
+if(CMAKE_SYSROOT)
+    list(APPEND toolchain_target_flags "--sysroot=${CMAKE_SYSROOT}")
+endif()
+detect_compiler_target(toolchain_actual "${toolchain_compiler}" "${CMAKE_C_COMPILER_TARGET}"
+    ${toolchain_target_flags}
+)
+if(toolchain_actual_ERROR)
+    file(WRITE "${TOOLCHAIN_CAUSE_FILE}" "${toolchain_actual_ERROR}")
+    return()
+elseif(EXPECTED_PRESET AND NOT toolchain_actual STREQUAL EXPECTED_PRESET)
+    file(WRITE "${TOOLCHAIN_CAUSE_FILE}"
+        "${toolchain_compiler} reports ${toolchain_actual}, but ${EXPECTED_PRESET} was requested"
+    )
+    return()
+endif()
 set(toolchain_dir "${CMAKE_BINARY_DIR}/CMakeFiles/toolchain-check")
 file(MAKE_DIRECTORY "${toolchain_dir}")
-preset_source_guard(preset_guard "${EXPECTED_PRESET}")
 file(WRITE "${toolchain_dir}/probe.c"
-    "${preset_guard}#include <stdio.h>\n\nint main(void)\n{\n    return puts(\"\") == EOF;\n}\n"
+    "#include <stdio.h>\n\nint main(void)\n{\n    return puts(\"\") == EOF;\n}\n"
 )
 set(toolchain_command "${toolchain_compiler}")
 if(CMAKE_C_COMPILER_TARGET)
     list(APPEND toolchain_command "--target=${CMAKE_C_COMPILER_TARGET}")
 endif()
-if(CMAKE_SYSROOT)
-    list(APPEND toolchain_command "--sysroot=${CMAKE_SYSROOT}")
-endif()
-separate_arguments(toolchain_flags NATIVE_COMMAND
-    "${CMAKE_C_FLAGS} ${CMAKE_EXE_LINKER_FLAGS}"
-)
-list(APPEND toolchain_command ${toolchain_flags})
+separate_arguments(toolchain_link_flags NATIVE_COMMAND "${CMAKE_EXE_LINKER_FLAGS}")
+list(APPEND toolchain_command ${toolchain_target_flags} ${toolchain_link_flags})
 set(is_windows_target FALSE)
 if(CMAKE_SYSTEM_NAME STREQUAL "Windows"
    AND (toolchain_compiler_name MATCHES "^clang" OR EXPECTED_PRESET MATCHES "-windows-clang$"))
@@ -127,24 +135,7 @@ if(is_windows_target)
 else()
     set(sysroot_hint "or set SYSROOT=<dir> to a sysroot of ${toolchain_target}")
 endif()
-# The guard at the top of the small program stops it first when the compiler builds for another
-# architecture, system or compiler family than the preset names.
-if(toolchain_text MATCHES "project_target_mismatch: expected ([a-z0-9_]+)")
-    set(toolchain_expected "${CMAKE_MATCH_1}")
-    detect_compiler_target(toolchain_actual "${toolchain_compiler}" "${CMAKE_C_COMPILER_TARGET}")
-    if(toolchain_actual STREQUAL "")
-        string(CONCAT toolchain_cause
-            "${CMAKE_C_COMPILER} does not build programs for ${EXPECTED_PRESET} "
-            "(it is not ${toolchain_expected}); name a compiler for it with CC=<name|path>"
-        )
-    else()
-        string(CONCAT toolchain_cause
-            "${CMAKE_C_COMPILER} builds programs for ${toolchain_actual}, not for "
-            "${EXPECTED_PRESET}; name a compiler for ${EXPECTED_PRESET} with CC=<name|path>, "
-            "or use the preset ${toolchain_actual}"
-        )
-    endif()
-elseif(toolchain_text MATCHES "unknown target triple|no available targets are compatible")
+if(toolchain_text MATCHES "unknown target triple|no available targets are compatible")
     string(CONCAT toolchain_cause
         "${CMAKE_C_COMPILER} has no backend for ${toolchain_target}; use a compiler built "
         "with it and name it with CC=<name|path>"
@@ -200,14 +191,4 @@ elseif(toolchain_output MATCHES "cannot open ([^ :']+): [Nn]o such file")
 else()
     set(toolchain_cause "${CMAKE_C_COMPILER} cannot build a small program")
 endif()
-# The doctor command of build.cmake runs this file as a script and reads the cause from there.
-if(DEFINED TOOLCHAIN_CAUSE_FILE)
-    file(WRITE "${TOOLCHAIN_CAUSE_FILE}" "${toolchain_cause}")
-    return()
-endif()
-list(JOIN toolchain_command " " toolchain_text)
-message(FATAL_ERROR
-    "${toolchain_title}: ${toolchain_cause}.\n"
-    "The check ran: ${toolchain_text}\n"
-    "${toolchain_output}"
-)
+file(WRITE "${TOOLCHAIN_CAUSE_FILE}" "${toolchain_cause}")

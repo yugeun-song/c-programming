@@ -1141,8 +1141,7 @@ endfunction()
 set(configured FALSE)
 macro(configure_preset)
     if(NOT configured)
-        # A preset whose tools look missing still configures: the toolchain check of the
-        # configure then stops it with the exact cause, or the tools turn out to suffice.
+        # Try the requested configure even when the availability summary lists a missing tool.
         set(unsupported "")
         if(NOT preset IN_LIST PRESETS_AVAILABLE)
             set(unsupported "${PRESET_PROBLEM_${preset}}")
