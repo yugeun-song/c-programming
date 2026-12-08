@@ -13,6 +13,13 @@ CMake presets cover Linux, FreeBSD, OpenBSD, NetBSD, macOS (`aarch64`), and Wind
 
 Before `project()`, `cmake/toolchain.cmake` builds a small program with the compiler, target, sysroot, and flags of the build. When that fails, the configure stops with the missing piece (compiler, C library headers, start files or libraries, linker, or on Windows the VC tools or the Windows SDK) and the compiler output, and the build script ends with `error: <preset> is not supported here: <what it lacks>`. Configure also stops unless the compiler is GCC (with `-dumpfullversion` matching its macros) or GNU-driver Clang, unless the detected `<arch>-<os>-<compiler>` matches the preset name, and unless macOS/Windows targets use Clang. Presets clear `CFLAGS`, `LDFLAGS`, and `CMAKE_TOOLCHAIN_FILE` and neutralize `CCC_OVERRIDE_OPTIONS`.
 
+### Shell completion
+
+Run `source scripts/shell-completion.sh` in Bash or Zsh from the repository, or
+`. .\scripts\shell-completion.ps1` in PowerShell. Then use Tab after `build.sh`
+or `build.ps1` for commands, presets, options and values such as `TARGET=` and
+`PROFILE=`. Bash and Zsh also complete paths for image and SDK options.
+
 ## Layout
 
 Topic directories appear with their first program; nothing is globbed.
