@@ -13,6 +13,13 @@ CMake presets cover Linux, FreeBSD, OpenBSD, NetBSD, macOS (`aarch64`), and Wind
 
 Before `project()`, `cmake/toolchain.cmake` builds a small program with the compiler, target, sysroot, and flags of the build. When that fails, the configure stops with the missing piece (compiler, C library headers, start files or libraries, linker, or on Windows the VC tools or the Windows SDK) and the compiler output, and the build script ends with `error: <preset> is not supported here: <what it lacks>`. Configure also stops unless the compiler is GCC (with `-dumpfullversion` matching its macros) or GNU-driver Clang, unless the detected `<arch>-<os>-<compiler>` matches the preset name, and unless macOS/Windows targets use Clang. Presets clear `CFLAGS`, `LDFLAGS`, and `CMAKE_TOOLCHAIN_FILE` and neutralize `CCC_OVERRIDE_OPTIONS`.
 
+With no preset, the build driver selects the actual host architecture, OS,
+and native compiler. POSIX hosts use the configured `CC` or the system `cc`.
+Windows uses GNU-driver Clang by default. A missing native preset or tool
+makes the build fail with its cause. For a cross build, name the target preset
+or give `CC=<compiler>` or a Clang `TRIPLE=` explicitly. The compile-and-link probe
+checks the architecture, OS, compiler, and target SDK before building.
+
 ### Shell completion
 
 Run `source scripts/shell-completion.sh` in Bash or Zsh from the repository, or
@@ -64,7 +71,7 @@ cmake -P build.cmake -- [command ...] [preset] [VARIABLE=value ...]
 ./build.sh check CONTAINER=alpine
 ```
 
-No command means `all`; no preset means the host default (`<arch>-linux-gcc` on Linux, `x86_64-windows-clang` on Windows). Commands run in the order given, and each ends with a `=>` summary line.
+No command means `all`. Without a preset, the driver detects the host and its compiler. Commands run in the order given, and each ends with a `=>` summary line.
 
 ### Variables
 
