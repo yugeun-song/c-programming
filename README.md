@@ -38,6 +38,33 @@ Run `source scripts/shell-completion.sh` in Bash or Zsh from the repository, or
 or `build.ps1` for commands, presets, options and values such as `TARGET=` and
 `PROFILE=`. Bash and Zsh also complete paths for image and SDK options.
 
+## Toolchain families
+
+GCC presets use GNU BFD, GNU binary utilities, GDB and gprof.
+Clang presets use LLD, LLVM binary utilities and LLDB. The native macOS preset
+uses the Apple SDK toolchain and its linker. The Windows preset uses the
+MSVC ABI and the LLVM tools for that format. Use `doctor` to inspect the
+resolved tools. LLDB under QEMU user mode needs its qemu-user platform plugin.
+
+GCC Debug and Sanitize enable gprof where the target runtime supports it.
+For Clang timing traces, set `CFLAGS=-fxray-instrument` and
+`LDFLAGS=-fxray-instrument` on an XRay-capable target. Run the binary with
+`XRAY_OPTIONS="patch_premain=true xray_mode=xray-basic"` and analyze the trace
+with `llvm-xray account --instr_map=<binary> <trace>`. To include functions
+below the default compiler size threshold, add `-fxray-instruction-threshold=<count>`
+to `CFLAGS`.
+
+Explicit linker, assembler and debugger overrides select the requested tool.
+A linker or assembler must compile and link the actual target. GDB and LLDB
+must be able to load its symbols to start a debugging session. Object-format
+compatibility does not imply support for every instruction, relocation, debug
+format or LTO representation. Share ordinary ELF objects or archives between
+families only when the target ABI and the options used by both drivers agree.
+LTO requires a pipeline that understands the compiler’s intermediate format.
+Clang can use BFD for ThinLTO when a compatible LLVMgold plugin is installed.
+Use `LTO=off` for a mixed link that works only with ordinary objects.
+An explicit `LTO=on` fails if CMake cannot link with LTO.
+
 ## Layout
 
 Topic directories appear with their first program; nothing is globbed.
@@ -102,7 +129,7 @@ A variable that the command line omits keeps the value of the preset, else the d
 | `VCTOOLS=<dir>`, `WINSDK=<dir>` | Windows VC tools and Windows SDK; exclusive with `SYSROOT` | found by clang |
 | `VCTOOLS_VERSION=<ver>`, `WINSDK_VERSION=<ver>` | versions under `SYSROOT` or the SDK | newest |
 | `TARGET=<dir>/<name>` | the one program of the build commands, `check`, `run`, `debugger` | every program |
-| `ARGS=<arguments>`, `DEBUGGER=<name\|path>` | program arguments and debugger of `run` and `debugger` | none; `gdb`, `lldb` on macOS, Visual Studio on Windows |
+| `ARGS=<arguments>`, `DEBUGGER=<name\|path>` | program arguments and debugger of `run` and `debugger` | none; GDB for GCC, LLDB for Clang |
 | `RUNNER=<command>` | command prefix for `run` and the registered tests of `check` | native execution or QEMU user mode where available |
 | `QEMU_USER=on`, `QEMU_SYSROOT=<dir>` | force Linux user-mode emulation and locate guest runtime libraries | automatic for a foreign Linux CPU; compiler sysroot |
 | `GDB_SOCKET=<path>` | stop a Linux program at startup for an external GDB or LLDB connection | the debugger opens in this terminal |
@@ -120,7 +147,7 @@ On Linux, `CONTAINER` copies the same files as `WSL` into `${XDG_CACHE_HOME:-~/.
 
 ### Failures
 
-An error in an argument, a variable, a preset, or the environment ends with one `error:` line that names the cause (CMake before 3.29 adds its call stack, because it cannot exit a script otherwise). A failed configure or build keeps its full output and ends with a `=> cause:` block of its first error lines (compiler and linker errors with file and line, missing headers and libraries, CMake errors). When `run` or a test of `check` dies by a signal, the script names the signal and its number, or the exit status, then runs the program again under a debugger in batch mode and prints the backtrace: `gdb -batch` (or `lldb --batch`) natively, and `qemu-<arch> -g` with gdb-multiarch, a gdb that knows the architecture, or `<arch>-linux-gnu-gdb` for another architecture. Without a debugger, it prints the command that would print the backtrace. A Windows program that crashes ends with an exception, such as `Access violation`; the script names it and the `debugger` command that opens the program in Visual Studio, which stops at the fault. `check` names each failed test and how it ended. Sanitize programs find `llvm-symbolizer`, also next to the compiler, through `ASAN_SYMBOLIZER_PATH` and `UBSAN_SYMBOLIZER_PATH`. No core dump is collected.
+An error in an argument, a variable, a preset, or the environment ends with one `error:` line that names the cause (CMake before 3.29 adds its call stack, because it cannot exit a script otherwise). A failed configure or build keeps its full output and ends with a `=> cause:` block of its first error lines (compiler and linker errors with file and line, missing headers and libraries, CMake errors). When `run` or a test of `check` dies by a signal, the script names the signal and its number, or the exit status, then reruns the program in batch mode under the debugger of the selected toolchain, directly or through QEMU user mode. Without a debugger, it prints the command that would print the backtrace. A Windows program that crashes ends with an exception, such as `Access violation`; the script names it and shows the debugging command. `check` names each failed test and how it ended. Sanitize programs use GNU `addr2line` for GCC and `llvm-symbolizer` for Clang where the runtime supports an external symbolizer. No core dump is collected.
 
 ### Visual Studio
 
