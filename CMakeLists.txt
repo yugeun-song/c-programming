@@ -33,7 +33,6 @@ endif()
 
 include(cmake/platform.cmake)
 include(cmake/flags.cmake)
-enable_testing()
 
 set(BIN_DIR "${CMAKE_SOURCE_DIR}/bin/${TARGET_NAME}/$<LOWER_CASE:$<CONFIG>>")
 report("programs" "bin/${TARGET_NAME}/<mode>/")
@@ -94,7 +93,11 @@ function(add_program path)
         RUNTIME_OUTPUT_DIRECTORY "${BIN_DIR}/${dir}"
         PDB_OUTPUT_DIRECTORY "${BIN_DIR}/${dir}"
     )
-    record_program("${dir}/${name}")
+    if(ARG_NO_TEST)
+        record_program("${dir}/${name}" NO_TEST)
+    else()
+        record_program("${dir}/${name}")
+    endif()
     set(note "")
     if(ARG_OPTIMIZED)
         target_compile_options(${dir}_${name} PRIVATE ${OPTIMIZED_FLAGS})
@@ -116,9 +119,6 @@ function(add_program path)
             COMMAND_EXPAND_LISTS
             VERBATIM
         )
-    endif()
-    if(CAN_RUN_PROGRAMS AND NOT ARG_NO_TEST)
-        add_test(NAME ${dir}_${name} COMMAND ${dir}_${name})
     endif()
     report("source" "${path}${note}")
 endfunction()
