@@ -82,15 +82,16 @@ Topic directories appear with their first program; nothing is globbed.
 | `type/` | type widths, ranges, format specifiers |
 | `gcc/` | GCC extensions (Clang builds most of them) |
 | `glibc/` | glibc implementation behavior (targeting current glibc 2.44+) |
-| `docs/` | C coding style originals (`coding-style.en.md`, `coding-style.ko.md`) and agent rules |
+| `docs/` | C coding style originals (`coding-style.en.md`, `coding-style.ko.md`), agent guides (`agent-rules.md`, `agent-guide.md`), and build/run docs (`building/environments.md`, `building/execution.md`) |
 | `CMakeLists.txt` | build configs, program manifest, and the explicit program list |
 | `CMakePresets.json` | configure presets per `<arch>-<os>-<compiler>` |
-| `build.cmake`, `build.sh`, `build.ps1` | cross-platform build driver (shared with `assembly-language` and `memory-page-commit-test`) |
+| `build.cmake`, `build.sh`, `build.ps1` | cross-platform build driver (shared with `assembly-language`) |
+| `build-debug.{sh,ps1}`, `debug.{sh,ps1}` | shell wrappers for building and launching a debugger on a target |
 | `cmake/{platform,flags,presets,toolchain}.cmake` | target probes, flag probing, preset discovery, and the toolchain check |
 | `cmake/host.cmake` | the host and its tools, which both the build script and the configure use |
 | `cmake/{diagnose,doctor,container}.cmake` | build failure causes, the `doctor` command, and `CONTAINER` |
 | `containers/` | `debian`, `fedora`, and `alpine` Containerfiles for `CONTAINER` |
-| `scripts/` | `runtime.py` and `tools.py`, plus `audit-binaries.py`, `check-asm.py`, `check-column-limit.py`, `target-info.py` |
+| `scripts/` | `build.py`, `build_debug.py`, `runtime.py`, `tools.py`, `shell-completion.{sh,ps1}`, plus `audit-binaries.py`, `check-asm.py`, `check-column-limit.py`, `target-info.py` |
 
 Built programs go to `bin/<arch>-<os>-<compiler>/<mode>/<dir>/` (with `.exe` and `.pdb` on Windows), and intermediates go to `build/<preset>/`.
 
@@ -137,33 +138,11 @@ A variable that the command line omits keeps the value of the preset, else the d
 | `WSL[=<distro>]`, `WSL_DIR=<dir>` | Windows only: run in WSL on a copy of the sources | off; `~/.cache/<repo>` |
 | `CONTAINER[=<image>]`, `CONTAINER_ARCH=<arch>` | Linux only: run in a container on a copy of the sources | off; `debian`, the host's architecture |
 
-### WSL
-
-On Windows, `WSL` copies the files that git tracks or does not ignore into `WSL_DIR` inside the distribution through a pipe, never through `/mnt/c`, and runs the same command there with the default preset of the distribution. The copy keeps its `build/` and `bin/`, so builds stay incremental, deleted files leave the copy, and the files that git records as executable, such as `build.sh`, stay executable. The script refuses a nonempty `WSL_DIR` that another checkout did not fill. Run `scripts/runtime.py` inside WSL to use Linux-native tools. `./build.ps1 -h WSL[=<distro>]` prints this from inside the distribution: where the copy and its programs are (with the `\\wsl.localhost\` path for Windows), what the distribution needs, examples, and the presets that its tools build.
-
-### Containers
-
-On Linux, `CONTAINER` copies the same files as `WSL` into `${XDG_CACHE_HOME:-~/.cache}/<repo>/container/<image>-<arch>/` on the host, starts a rootless podman container (docker when podman is missing) with `--rm`, no network, and only that directory mounted at the same path, and runs the same command there with the default preset of the container. The copy keeps its `build/` and `bin/`, so builds stay incremental and the programs stay visible on the host. `CONTAINER=debian`, `fedora`, or `alpine` builds the image of `containers/<name>.Containerfile` on first use, tagged `localhost/build-cmake-<name>:<arch>-<hash of the file>`, which every project that shares these Containerfiles reuses, so an edited Containerfile builds a new image; any other image reference, such as `docker.io/library/ubuntu:24.04`, needs cmake, ninja, and a compiler. `CONTAINER_ARCH=aarch64` or `riscv64` runs a container of that architecture through the qemu-user binfmt of the host. Images and containers carry the label `build-cmake.managed=true`. Use `scripts/runtime.py` from an environment with the guest loader and libraries. `./build.sh -h CONTAINER[=<image>]` prints the page from inside the container.
-
 ### Failures
 
 An error in an argument, a variable, a preset, or the environment ends with one `error:` line that names the cause (CMake before 3.29 adds its call stack, because it cannot exit a script otherwise). A failed configure or build keeps its full output and ends with a `=> cause:` block of its first error lines (compiler and linker errors with file and line, missing headers and libraries, CMake errors). The runtime CLI reports program exit status and signals.
 Sanitize programs use GNU `addr2line` for GCC and `llvm-symbolizer` for Clang
 where the runtime supports an external symbolizer.
-
-### Visual Studio
-
-Visual Studio 2022+ opens the root with **Open a local folder**. Available configure presets support **Debug**, **Sanitize**, and **Release**. Visual Studio lists the Windows preset for **Local Machine**, the Linux and BSD presets for WSL and SSH targets, and the macOS preset for macOS targets, and remembers the preset of each target system. A target system that has none yet starts with the first preset of its list, `x86_64-linux-gcc`; on a machine of another architecture, that configure stops with the presets that build natively there. The configure resolves the toolchain of a preset on the target machine as it does for the build script. The Windows preset sources no MSVC environment, finds clang and, without another ninja on `PATH`, the ninja of Visual Studio, and uses IntelliSense mode `windows-clang-x64`. CMake reports no implicit include directories for a clang with the MSVC ABI, so the configure passes the search list of clang as system include directories, and IntelliSense finds the C runtime and Windows SDK headers. Remote targets copy the sources without `build/` and `bin/` and keep both on the remote side. A Windows sanitize program finds the AddressSanitizer runtime next to itself, because the build copies `clang_rt.asan_dynamic-x86_64.dll` there.
-
-### Build types
-
-Baseline dialect is GNU11 (`-std=gnu11`), matching the Linux kernel. `cmake/flags.cmake` probes every compile flag under `-Werror` and link flag under `-Wl,--fatal-warnings`, dropping unsupported ones with a configure report. Every mode gets `-Wall -Wextra -pedantic -Wshadow -Wno-unused-parameter -Wformat -Werror=format-security`.
-
-- **Debug**: literal, debuggable machine code — `-O0 -ggdb3 -fdebug-macro -fno-builtin -fno-inline -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -fno-optimize-sibling-calls -fasynchronous-unwind-tables -fno-eliminate-unused-debug-types -fkeep-inline-functions -fkeep-static-functions -fkeep-persistent-storage-variables -grecord-gcc-switches -ffp-contract=off -mno-relax -fno-pie -pg`, with default hardening disabled (`-fno-stack-protector -fno-stack-clash-protection -fcf-protection=none -mbranch-protection=none -fno-ret-protector -U_FORTIFY_SOURCE`), linked `-no-pie -rdynamic -Wl,--build-id`.
-- **Sanitize**: Debug plus `-fsanitize=<SANITIZE> -fno-sanitize-recover=all` (`address,undefined` by default). When the toolchain cannot link the sanitizer runtime, `all` and `check` skip Sanitize with a note, while the `sanitize` command, `PROFILE=sanitize`, and a Sanitize build preset stop with that reason.
-- **Release**: distribution-grade build — `-O2 -g -fexceptions -fasynchronous-unwind-tables -fstack-protector-strong -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -fcf-protection=full -mbranch-protection=standard -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -DNDEBUG -fPIE`, linked `-pie -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -Wl,-z,pack-relative-relocs -Wl,--as-needed -Wl,--build-id`, with LTO (`-flto=auto -fno-fat-lto-objects` on GCC, `-flto=thin` on Clang; pass `-DENABLE_LTO=OFF` to disable).
-
-Note that `-pg` in Debug and Sanitize writes `gmon.out` into the current working directory and adds prologue instrumentation; no flag stops GCC strength-reduction (`x / 3`, `x * 5`) or constant folding at `-O0`. `OPTIMIZED` in `CMakeLists.txt` adds `-O2` to one source in every config (`memory/strict_pointer.c` needs `-O2` for its `restrict` violation to appear).
 
 ### Commands
 
@@ -180,8 +159,11 @@ Use `python3 scripts/runtime.py --help` to run, debug, or test existing
 executables. Use `python3 scripts/tools.py --help` for formatting, static checks,
 binary inspection, and editor indexes.
 
-See [Running and debugging programs](docs/building/execution.md) for a first run,
-custom runners, and opening a QEMU session from a second terminal.
+See [Build environments and build types](docs/building/environments.md) for
+build profiles (`Debug`, `Sanitize`, `Release`), `WSL`, `CONTAINER`, and Visual
+Studio details. See [Running and debugging programs](docs/building/execution.md)
+for a first run, custom runners, and opening a QEMU session from a second
+terminal.
 
 ## Verification
 
