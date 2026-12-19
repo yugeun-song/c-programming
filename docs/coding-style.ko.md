@@ -6993,7 +6993,7 @@ clang-format의 기본 동작이 이 문서의 규칙과 어긋나면, clang-for
 - `BracedInitializerIndentWidth: 4`: 중첩된 중괄호 초기화의 원소를 한 단계 들여쓴다([5.11절](#511-중괄호를-이용한-초기화)). 이 설정이 없으면 `ContinuationIndentWidth: 0` 때문에 원소가 들여쓰이지 않는다.
 - `BreakBeforeBraces: Custom`과 `BraceWrapping`의 `AfterFunction: true`: 함수 본문의 여는 중괄호만 새 줄에 둔다([5.6절](#56-함수-중괄호), [5.7절](#57-제어문과-반복문-중괄호)).
 - `InsertBraces: true`: 제어문과 반복문의 본문을 중괄호로 감싼다([5.8절](#58-중괄호-생략-금지)).
-- `AllowShortFunctionsOnASingleLine`의 `Empty: false`, `Inline: false`, `Other: false`: 짧은 함수의 본문을 한 줄로 합치지 않는다([5.6절](#56-함수-중괄호)).
+- `AllowShortFunctionsOnASingleLine: None`: 짧은 함수의 본문을 한 줄로 합치지 않는다([5.6절](#56-함수-중괄호)).
 - `AllowShortEnumsOnASingleLine: false`: enum의 원소를 한 줄로 합치지 않는다([5.11절](#511-중괄호를-이용한-초기화)).
 - `Cpp11BracedListStyle: Block`: 중괄호 초기화 목록의 안쪽에 공백을 둔다([5.11절](#511-중괄호를-이용한-초기화)).
 - `AlignTrailingComments`의 `Kind: Never`: 줄 끝 주석을 열에 맞추지 않는다([5.18절](#518-정렬)).
@@ -7038,10 +7038,7 @@ BreakBeforeBraces: Custom
 BraceWrapping:
     AfterFunction: true
 InsertBraces: true
-AllowShortFunctionsOnASingleLine:
-    Empty: false
-    Inline: false
-    Other: false
+AllowShortFunctionsOnASingleLine: None
 AllowShortEnumsOnASingleLine: false
 Cpp11BracedListStyle: Block
 AlignTrailingComments:

@@ -6993,7 +6993,7 @@ If a default behavior of clang-format conflicts with the rules of this document,
 - `BracedInitializerIndentWidth: 4`: Indent the elements of a nested brace initializer by one level (section [5.11](#511-brace-initialization)). Without this setting, `ContinuationIndentWidth: 0` leaves them unindented.
 - `BreakBeforeBraces: Custom` and `AfterFunction: true` in `BraceWrapping`: Put only the opening brace of a function body on a new line (sections [5.6](#56-function-braces) and [5.7](#57-control-statement-and-loop-braces)).
 - `InsertBraces: true`: Wrap the bodies of control statements and loops in braces (section [5.8](#58-mandatory-braces)).
-- `Empty: false`, `Inline: false`, and `Other: false` in `AllowShortFunctionsOnASingleLine`: Do not merge the body of a short function onto one line (section [5.6](#56-function-braces)).
+- `AllowShortFunctionsOnASingleLine: None`: Do not merge the body of a short function onto one line (section [5.6](#56-function-braces)).
 - `AllowShortEnumsOnASingleLine: false`: Do not merge the elements of an enum onto one line (section [5.11](#511-brace-initialization)).
 - `Cpp11BracedListStyle: Block`: Put spaces just inside the braces of an initializer list (section [5.11](#511-brace-initialization)).
 - `Kind: Never` in `AlignTrailingComments`: Do not align trailing comments in columns (section [5.18](#518-alignment)).
@@ -7038,10 +7038,7 @@ BreakBeforeBraces: Custom
 BraceWrapping:
     AfterFunction: true
 InsertBraces: true
-AllowShortFunctionsOnASingleLine:
-    Empty: false
-    Inline: false
-    Other: false
+AllowShortFunctionsOnASingleLine: None
 AllowShortEnumsOnASingleLine: false
 Cpp11BracedListStyle: Block
 AlignTrailingComments:
