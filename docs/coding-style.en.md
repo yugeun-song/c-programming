@@ -889,7 +889,7 @@ static void print_temperature(double celsius)
 
 Every file ends with a newline character.
 
-For C source files, the C standard requires this. C99, the default standard, contains the following sentence in §5.1.1.2 ¶1, translation phase 2.
+For C source files, the C standard requires this. C99 contains the following sentence in §5.1.1.2 ¶1, translation phase 2.
 
 > A source file that is not empty shall end in a new-line character, which shall not be immediately preceded by a backslash character before any such splicing takes place.
 

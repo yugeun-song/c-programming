@@ -889,7 +889,7 @@ static void print_temperature(double celsius)
 
 모든 파일은 개행 문자로 끝난다.
 
-C 소스 파일에는 C 표준이 이를 요구한다. 기본 표준인 C99의 §5.1.1.2 ¶1, translation phase 2에 다음 문장이 있다.
+C 소스 파일에는 C 표준이 이를 요구한다. C99의 §5.1.1.2 ¶1, translation phase 2에 다음 문장이 있다.
 
 > A source file that is not empty shall end in a new-line character, which shall not be immediately preceded by a backslash character before any such splicing takes place.
 
