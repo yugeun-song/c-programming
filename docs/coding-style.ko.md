@@ -415,7 +415,7 @@ static void record_hit(void)
 ```c
 #include <pthread.h>
 
-static pthread_mutex_t gs_hit_lock;
+static pthread_mutex_t gs_hit_lock = PTHREAD_MUTEX_INITIALIZER;
 static size_t gs_hit_count;
 
 static void record_hit(void)
@@ -431,7 +431,7 @@ static void record_hit(void)
 ```c
 #include <windows.h>
 
-static SRWLOCK gs_hit_lock;
+static SRWLOCK gs_hit_lock = SRWLOCK_INIT;
 static size_t gs_hit_count;
 
 static void record_hit(void)
@@ -3815,7 +3815,7 @@ static int read_result(int *mut_value)
 올바른 예:
 
 ```c
-static pthread_mutex_t gs_result_lock;
+static pthread_mutex_t gs_result_lock = PTHREAD_MUTEX_INITIALIZER;
 static int gs_result;
 static int gs_has_result;
 
